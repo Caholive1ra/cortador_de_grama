@@ -137,6 +137,85 @@ def test_provedor_indisponivel_ainda_entrega_siglas_detectadas(monkeypatch):
     }]
 
 
+def test_fallback_local_entrega_comandos_e_aliases_tecnicos(monkeypatch):
+    monkeypatch.setattr("lettering_ai.GEMINI_API_KEY", "teste")
+    monkeypatch.setattr(
+        "lettering_ai._solicitar_json_para_lettering",
+        lambda _prompt: (_ for _ in ()).throw(LetteringModelError("503")),
+    )
+    resultado = sugerir_letterings([{
+        "start": 10, "end": 16,
+        "text": "Use change owner e change mode com o usuario root, super usuario e SUDO.",
+    }])
+    assert [item["text"] for item in resultado] == [
+        "SUDO", "Change Owner", "Change Mode", "Usuário root/Superusuário/SUDO",
+    ]
+
+
+def test_modelo_pode_agrupar_aliases_ancorados_no_mesmo_trecho(monkeypatch):
+    monkeypatch.setattr("lettering_ai.GEMINI_API_KEY", "teste")
+    monkeypatch.setattr("lettering_ai._gemini_request", lambda _prompt: json.dumps({
+        "suggestions": [{
+            "i": 0, "lettering": "Usuário root/Superusuário/SUDO",
+            "reason": "termo_tecnico",
+        }]
+    }))
+    resultado = sugerir_letterings([{
+        "start": 0, "end": 4,
+        "text": "O usuario root tambem e chamado de super usuario e usa SUDO.",
+    }])
+    assert any(item["text"] == "Usuário root/Superusuário/SUDO" for item in resultado)
+
+
+def test_fallback_respeita_indicacao_colada_no_glossario(monkeypatch):
+    monkeypatch.setattr("lettering_ai.GEMINI_API_KEY", "teste")
+    monkeypatch.setattr(
+        "lettering_ai._solicitar_json_para_lettering",
+        lambda _prompt: (_ for _ in ()).throw(LetteringModelError("503")),
+    )
+    resultado = sugerir_letterings(
+        [{"start": 0, "end": 3, "text": "Agora altere a permissao de leitura."}],
+        contexto_curso="Indicações da produtora:\n- Permissão de leitura",
+    )
+    assert any(item["text"] == "Permissão de leitura" for item in resultado)
+
+
+def test_fallback_reconhece_comandos_linux_mesmo_com_transcricao_fonetica(monkeypatch):
+    monkeypatch.setattr("lettering_ai.GEMINI_API_KEY", "teste")
+    monkeypatch.setattr(
+        "lettering_ai._solicitar_json_para_lettering",
+        lambda _prompt: (_ for _ in ()).throw(LetteringModelError("503")),
+    )
+    resultado = sugerir_letterings(
+        [
+            {"start": 34.46, "end": 43.22,
+             "text": "tem de oner para mudar o proprietario e tem de molde para mudar as permissoes"},
+            {"start": 47.56, "end": 54.66,
+             "text": "vamos atuar como super usuario, como usuario root"},
+            {"start": 143.29, "end": 150.21,
+             "text": "nao preciso iniciar comandos com a palavrinha subo"},
+        ],
+        contexto_curso=("Indicacoes da produtora:\n- Change Owner\n- Change Mode\n"
+                         "- Usuario root/Superusuario/SUDO"),
+    )
+    encontrados = {item["text"]: item for item in resultado}
+    assert encontrados["Change Owner"]["start"] == 34.46
+    assert encontrados["Change Mode"]["start"] == 34.46
+    assert encontrados["Usuario root/Superusuario/SUDO"]["start"] == 47.56
+
+
+def test_fallback_local_tambem_entrega_comando_literal(monkeypatch):
+    monkeypatch.setattr("lettering_ai.GEMINI_API_KEY", "teste")
+    monkeypatch.setattr(
+        "lettering_ai._solicitar_json_para_lettering",
+        lambda _prompt: (_ for _ in ()).throw(LetteringModelError("503")),
+    )
+    resultado = sugerir_letterings([
+        {"start": 10, "end": 14, "text": "O primeiro comando executado e o comando apt."},
+    ])
+    assert any(item["text"] == "apt" and item["reason"] == "comando" for item in resultado)
+
+
 def test_lettering_tenta_gpt_oss_antes_do_gemma(monkeypatch):
     import lettering_ai as lettering
     import editorial_ai as ai

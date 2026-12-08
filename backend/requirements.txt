@@ -1,6 +1,8 @@
 fastapi==0.141.1
 uvicorn==0.53.0
 faster-whisper==1.2.1
+# PyAV 19 removeu metadata_errors, ainda usado pelo Faster-Whisper 1.2.1.
+av==18.1.0
 # Runtimes CUDA 12/cuDNN 9 para Faster-Whisper/CTranslate2 em Windows.
 # Macs nao usam CUDA; sem este marcador o pip tentaria baixar wheels Linux/Windows.
 nvidia-cuda-runtime-cu12==12.9.79 ; sys_platform == "win32"

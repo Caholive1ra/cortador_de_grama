@@ -318,6 +318,7 @@ function mostrarCarregamento(task, titulo) {
   // Não use somente `element.hidden`: algumas versões do UXP/Premiere não
   // redesenham um elemento que nasceu com [hidden]. Forçamos os dois estados.
   overlay.removeAttribute("hidden");
+  document.body.classList.add("tarefa-em-andamento");
   overlay.classList.add("ativo");
   overlay.style.display = "flex";
   overlay.style.visibility = "visible";
@@ -344,6 +345,7 @@ function esconderCarregamento() {
     overlay.setAttribute("hidden", "");
     overlay.setAttribute("aria-hidden", "true");
   }
+  document.body.classList.remove("tarefa-em-andamento");
   console.log("[Decupagem] Tela de carregamento fechada.");
 }
 
@@ -796,6 +798,69 @@ async function gerarBriefingMotion() {
       "\nPrompt para chat: " + dados.prompt_path;
     definirStatus(mensagem);
     mostrarResumoOperacao("Briefing para Motion concluído", mensagem, dados);
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
+/**
+ * Remove os clipes desativados da sequencia que estiver ativa e fecha as
+ * lacunas em uma unica acao reversivel do Premiere. Nao usa a ultima
+ * sequencia importada: o editor pode aplicar os cortes em qualquer sequencia.
+ */
+async function aplicarCortesDesativadosNaSequenciaAtiva() {
+  const botao = document.getElementById("btnAplicarCortes");
+  if (botao && botao.disabled) return;
+  if (botao) botao.disabled = true;
+  try {
+    const premiere = require("premierepro");
+    const projeto = await premiere.Project.getActiveProject();
+    const sequencia = projeto && await projeto.getActiveSequence();
+    if (!sequencia) throw new Error("Deixe ativa a sequência em que deseja aplicar os cortes.");
+    const tipoClipe = premiere.Constants && premiere.Constants.TrackItemType
+      ? premiere.Constants.TrackItemType.CLIP : 1;
+    const desativados = [];
+    for (const [contagem, obterTrilha] of [
+      [sequencia.getVideoTrackCount, sequencia.getVideoTrack],
+      [sequencia.getAudioTrackCount, sequencia.getAudioTrack],
+    ]) {
+      const total = await contagem.call(sequencia);
+      for (let indice = 0; indice < total; indice++) {
+        const trilha = await obterTrilha.call(sequencia, indice);
+        const clipes = await trilha.getTrackItems(tipoClipe, false);
+        for (const clipe of clipes || []) {
+          if (await clipe.isDisabled()) desativados.push(clipe);
+        }
+      }
+    }
+    if (!desativados.length) {
+      definirStatus("A sequência ativa não possui clipes desativados para excluir.");
+      return;
+    }
+    if (typeof confirm === "function" && !confirm(
+      "Excluir " + desativados.length + " clipe(s) desativado(s) da sequência ativa e fechar as lacunas?\n\nA operação pode ser desfeita com Ctrl+Z no Premiere."
+    )) return;
+
+    // Usamos a selecao viva da sequencia: alem de preservar a operacao em uma
+    // unica transacao, evita o problema conhecido de selecoes temporarias do UXP.
+    await sequencia.clearSelection();
+    const selecao = await sequencia.getSelection();
+    for (const clipe of desativados) selecao.addItem(clipe, true);
+    const editor = premiere.SequenceEditor.getEditor(sequencia);
+    const tipoMidia = (premiere.Constants && premiere.Constants.MediaType &&
+      premiere.Constants.MediaType.VIDEO) || 0;
+    let aplicado = false;
+    projeto.lockedAccess(() => {
+      projeto.executeTransaction((transacao) => {
+        transacao.addAction(editor.createRemoveItemsAction(selecao, true, tipoMidia));
+        aplicado = true;
+      }, "Excluir clipes desativados e fechar lacunas");
+    });
+    if (!aplicado) throw new Error("O Premiere não conseguiu aplicar a exclusão de ondulação.");
+    definirStatus(desativados.length + " clipe(s) desativado(s) removido(s) de '" + sequencia.name + "'. Lacunas fechadas. Use Ctrl+Z para desfazer.");
+  } catch (erro) {
+    console.error("[Decupagem] Falha ao aplicar cortes:", erro);
+    definirStatus("Aplicar cortes: " + (erro.message || String(erro)));
   } finally {
     if (botao) botao.disabled = false;
   }
@@ -1282,6 +1347,10 @@ function iniciarPainel() {
   const botaoProcessarTopo = document.getElementById("btnProcessarTopo");
   const botaoRepetir = document.getElementById("btnTentarNovamente");
   if (botaoRepetir) botaoRepetir.onclick = tentarNovamente;
+  const botaoAplicarCortes = document.getElementById("btnAplicarCortes");
+  if (botaoAplicarCortes) botaoAplicarCortes.onclick = () => {
+    aplicarCortesDesativadosNaSequenciaAtiva();
+  };
   if (botaoProcessarTopo) botaoProcessarTopo.onclick = botao.onclick;
   const botaoLettering = document.getElementById("btnLettering");
   if (botaoLettering) {

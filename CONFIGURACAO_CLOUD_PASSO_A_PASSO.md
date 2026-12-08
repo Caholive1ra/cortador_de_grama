@@ -7,16 +7,16 @@ em commits.
 ## 1. Criar o projeto Supabase
 
 1. Acesse [Supabase Dashboard](https://supabase.com/dashboard), escolha **New project**, informe organização, nome e região próxima aos editores. (Red22546038)
-2. Em **Project settings > API**, copie a **Project URL**. A `service_role` deve ficar somente no worker cloud; não a coloque no plugin ou no computador de edição.
-3. Em **SQL Editor > New query**, abra `backend/migrations/001_cloud_learning.sql`, copie o conteúdo, execute **Run** e confirme que não houve erro.
-4. Em **Table Editor**, confira as tabelas `editor_feedback`, `learning_jobs`, `prompt_versions`, `evaluation_results` e `deployment_versions`.
+2. Em **Project settings > API**, copie a **Project URL**. A `service_role` deve ficar somente no worker cloud; não a coloque no plugin ou no computador de edição. (https://hvnyobahqzkghejkdamx.supabase.co/rest/v1/)
+3. Em **SQL Editor > New query**, abra `backend/migrations/001_cloud_learning.sql`, copie o conteúdo, execute **Run** e confirme que não houve erro. ok
+4. Em **Table Editor**, confira as tabelas `editor_feedback`, `learning_jobs`, `prompt_versions`, `evaluation_results` e `deployment_versions`. ok
 5. As tabelas têm RLS ligado e nenhuma policy pública. Não crie policy de `anon` para esses dados. O worker usa a service-role, que ignora RLS, e deve estar hospedado em ambiente protegido.
 
 Teste: execute no SQL Editor `select * from editorial_profiles;`. Devem existir quatro perfis.
 
 ## 2. Configurar NVIDIA
 
-1. Acesse a página oficial [Nemotron 3 Ultra 550B](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), entre em **Build** e gere uma API key.
+1. Acesse a página oficial [Nemotron 3 Ultra 550B](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), entre em **Build** e gere uma API key. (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)
 2. O identificador confirmado para o endpoint hospedado é `nvidia/nemotron-3-ultra-550b-a55b`; a URL é `https://integrate.api.nvidia.com/v1/chat/completions`.
 3. O modelo é OpenAI-compatível, mas a página declara que **Structured Output não é suportado**. O worker pede JSON textual e aplica validação rígida antes de criar uma proposta.
 4. Guarde a key apenas no provedor de hospedagem como `NVIDIA_LEARNING_API_KEY`.

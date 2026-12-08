@@ -157,4 +157,30 @@ def test_falha_do_revisor_local_ainda_entrega_regras(monkeypatch) -> None:
         {"start": 2, "end": 4, "text": "Agora segue a explicacao correta."},
     ], revisao_semantica=True)
 
-    assert [item["track"] for item in resultado] == ["V1", "V2"]
+    assert [item["track"] for item in resultado] == ["V1", "V2", "V2"]
+    assert resultado[1]["reason"] == "margem_seguranca_fim"
+
+
+def test_protege_inicio_e_fim_de_fala_ao_lado_de_um_corte() -> None:
+    resultado = _classificar([
+        {"start": 0.0, "end": 1.0, "text": "Esta frase termina aqui."},
+        {"start": 1.0, "end": 3.0, "text": "Errei esta explicacao, pode cortar."},
+        {"start": 3.0, "end": 4.0, "text": "Agora comeco a explicacao correta."},
+    ])
+
+    assert [(item["start"], item["end"], item["enabled"]) for item in resultado] == [
+        (0.0, 1.0, True), (1.0, 1.5, True), (1.5, 2.5, False),
+        (2.5, 3.0, True), (3.0, 4.0, True),
+    ]
+    assert resultado[1]["reason"] == "margem_seguranca_inicio"
+    assert resultado[3]["reason"] == "margem_seguranca_fim"
+
+
+def test_nao_aplica_margem_a_silencio() -> None:
+    resultado = _classificar([
+        {"start": 0.0, "end": 1.0, "text": "Primeira fala."},
+        {"start": 3.0, "end": 4.0, "text": "Segunda fala."},
+    ])
+
+    silencio = resultado[1]
+    assert (silencio["start"], silencio["end"], silencio["enabled"]) == (1.0, 3.0, False)

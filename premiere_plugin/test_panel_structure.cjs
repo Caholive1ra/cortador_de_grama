@@ -23,6 +23,8 @@ test("cada aba aponta para seu fluxo correto, independente da posição no HTML"
     );
     assert.match(html, expression);
   }
+  assert.match(html, /id="btnAplicarCortes"[\s\S]*?Excluir mídias desativadas e fechar lacunas/);
+  assert.match(source, /aplicarCortesDesativadosNaSequenciaAtiva/);
   assert.match(source, /data-workflow="' \+ definicao\.id \+ '"/);
   assert.doesNotMatch(source, /const secoes = Array\.from\(document\.querySelectorAll/);
 });
