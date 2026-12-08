@@ -50,6 +50,10 @@ def test_interrompida_nao_volta_a_fila_sem_confirmacao(tmp_path) -> None:
         connection.execute("UPDATE jobs SET status = 'running' WHERE id = ?", (job["id"],))
 
     restarted = PriorityJobQueue(database)
+    # Apenas construir outra instância não pode interromper um worker ativo.
+    assert restarted.get(job["id"])["status"] == "running"
+    assert restarted._acquire_worker_lease() is True
+    restarted._recover_interrupted_jobs()
     interrupted = restarted.get(job["id"])
     assert interrupted["status"] == "interrupted"
     assert "Escolha repetir" in interrupted["error"]["detail"]
@@ -108,8 +112,64 @@ def test_segundo_processo_nao_adquire_worker_da_mesma_fila(monkeypatch, tmp_path
     import job_queue
 
     queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    monkeypatch.setattr(job_queue, "_probe_process", lambda pid: job_queue.ProcessProbe(True, f"pid:{pid}"))
     assert queue._acquire_worker_lease() is True
     monkeypatch.setattr(job_queue.os, "getpid", lambda: 999999)
-    monkeypatch.setattr(job_queue.os, "kill", lambda *_args: None)
 
     assert queue._acquire_worker_lease() is False
+
+
+def test_lease_de_pid_inexistente_e_recuperado_sem_os_kill_no_windows(monkeypatch, tmp_path) -> None:
+    import job_queue
+
+    queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    monkeypatch.setattr(job_queue.os, "getpid", lambda: 999999)
+    monkeypatch.setattr(
+        job_queue, "_probe_process",
+        lambda pid: job_queue.ProcessProbe(pid == 999999, f"windows:{pid}" if pid == 999999 else None),
+    )
+    with queue._connect() as connection:
+        connection.execute(
+            "INSERT INTO queue_worker_lease (name, pid, process_identity, acquired_at) VALUES (?, ?, ?, ?)",
+            ("local-priority-worker", 123456, "windows:123456", 1),
+        )
+
+    assert queue._acquire_worker_lease() is True
+    with queue._connect() as connection:
+        lease = connection.execute("SELECT pid, process_identity FROM queue_worker_lease").fetchone()
+    assert (lease["pid"], lease["process_identity"]) == (999999, "windows:999999")
+
+
+def test_pid_reutilizado_nao_e_tratado_como_worker_ativo(monkeypatch, tmp_path) -> None:
+    import job_queue
+
+    queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    monkeypatch.setattr(job_queue.os, "getpid", lambda: 999999)
+    monkeypatch.setattr(
+        job_queue, "_probe_process",
+        lambda pid: job_queue.ProcessProbe(True, "windows:nova" if pid == 123456 else "windows:atual"),
+    )
+    with queue._connect() as connection:
+        connection.execute(
+            "INSERT INTO queue_worker_lease (name, pid, process_identity, acquired_at) VALUES (?, ?, ?, ?)",
+            ("local-priority-worker", 123456, "windows:antiga", 1),
+        )
+
+    assert queue._acquire_worker_lease() is True
+
+
+def test_segunda_instancia_nao_interrompe_trabalho_de_worker_ativo(monkeypatch, tmp_path) -> None:
+    import job_queue
+
+    database = tmp_path / "jobs.sqlite3"
+    primeira = PriorityJobQueue(database)
+    monkeypatch.setattr(job_queue, "_probe_process", lambda pid: job_queue.ProcessProbe(True, f"pid:{pid}"))
+    assert primeira._acquire_worker_lease() is True
+    job = primeira.enqueue("process", {}, priority=0)
+    with primeira._connect() as connection:
+        connection.execute("UPDATE jobs SET status = 'running' WHERE id = ?", (job["id"],))
+
+    segunda = PriorityJobQueue(database)
+    monkeypatch.setattr(job_queue.os, "getpid", lambda: 999999)
+    assert segunda._acquire_worker_lease() is False
+    assert segunda.get(job["id"])["status"] == "running"

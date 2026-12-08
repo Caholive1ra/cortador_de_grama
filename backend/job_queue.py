@@ -9,11 +9,82 @@ import os
 import sqlite3
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 operacoes_logger = logging.getLogger("operacoes")
+
+
+@dataclass(frozen=True)
+class ProcessProbe:
+    """Resultado conservador da consulta de um processo, sem nunca encerrá-lo."""
+
+    exists: bool
+    identity: str | None = None
+    started_at: float | None = None
+
+
+def _probe_process(pid: int) -> ProcessProbe:
+    """Verifica existência/identidade de PID sem usar ``os.kill`` no Windows.
+
+    Em Windows, ``OpenProcess`` com consulta limitada e ``GetProcessTimes``
+    permitem distinguir um PID reutilizado sem exigir privilégio administrativo.
+    Uma falha de permissão ou de API é tratada como processo potencialmente ativo:
+    é preferível não iniciar um segundo worker a roubar um lease legítimo.
+    """
+    if pid <= 0:
+        return ProcessProbe(False)
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return ProcessProbe(False)
+        except PermissionError:
+            return ProcessProbe(True)
+        except OSError:
+            return ProcessProbe(True)
+        return ProcessProbe(True)
+
+    import ctypes
+    from ctypes import wintypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    ERROR_ACCESS_DENIED = 5
+    ERROR_INVALID_PARAMETER = 87
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetProcessTimes.argtypes = (
+        wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
+    )
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        erro = ctypes.get_last_error()
+        if erro == ERROR_INVALID_PARAMETER:
+            return ProcessProbe(False)
+        if erro == ERROR_ACCESS_DENIED:
+            return ProcessProbe(True)
+        return ProcessProbe(True)
+    try:
+        created = wintypes.FILETIME()
+        exited = wintypes.FILETIME()
+        kernel = wintypes.FILETIME()
+        user = wintypes.FILETIME()
+        if not kernel32.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited),
+                                        ctypes.byref(kernel), ctypes.byref(user)):
+            return ProcessProbe(True)
+        filetime = (created.dwHighDateTime << 32) | created.dwLowDateTime
+        # FILETIME é contado em intervalos de 100 ns desde 1601-01-01 UTC.
+        started_at = (filetime - 116444736000000000) / 10_000_000
+        return ProcessProbe(True, f"windows:{filetime}", started_at)
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 class JobExecutionError(Exception):
@@ -38,6 +109,7 @@ class PriorityJobQueue:
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
         self._thread: threading.Thread | None = None
+        self._recover_running_jobs_after_lease = False
         self._initialize_database()
 
     def _connect(self) -> sqlite3.Connection:
@@ -69,6 +141,7 @@ class PriorityJobQueue:
                 CREATE TABLE IF NOT EXISTS queue_worker_lease (
                     name TEXT PRIMARY KEY,
                     pid INTEGER NOT NULL,
+                    process_identity TEXT,
                     acquired_at REAL NOT NULL
                 )
             """)
@@ -81,15 +154,9 @@ class PriorityJobQueue:
                 connection.execute("ALTER TABLE jobs ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
             if "progress" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN progress TEXT")
-            # Nunca repete silenciosamente um trabalho interrompido pelo desligamento.
-            connection.execute(
-                "UPDATE jobs SET status = 'interrupted', finished_at = ?, "
-                "error = ? WHERE status = 'running'",
-                (time.time(), json.dumps({"status_code": 499, "code": "INTERRUPTED",
-                                           "detail": "Backend interrompido. Escolha repetir ou cancelar."})),
-            )
-            if connection.total_changes:
-                logger.warning("Fila: %s tarefa(s) em execucao foram marcadas como interrompidas.", connection.total_changes)
+            lease_columns = {row[1] for row in connection.execute("PRAGMA table_info(queue_worker_lease)")}
+            if "process_identity" not in lease_columns:
+                connection.execute("ALTER TABLE queue_worker_lease ADD COLUMN process_identity TEXT")
 
     def enqueue(self, task: str, payload: dict, priority: int, title: str = "") -> dict:
         job_id = uuid4().hex
@@ -203,6 +270,8 @@ class PriorityJobQueue:
         if not self._acquire_worker_lease():
             logger.info("Fila: outro processo ja possui o worker; esta instancia somente atende a API.")
             return
+        if self._recover_running_jobs_after_lease:
+            self._recover_interrupted_jobs()
         self._thread = threading.Thread(
             target=self._run, args=(executor,), name="priority-job-worker", daemon=True,
         )
@@ -211,37 +280,55 @@ class PriorityJobQueue:
     def _acquire_worker_lease(self) -> bool:
         """Garante um unico worker quando o Uvicorn cria processo supervisor."""
         pid = os.getpid()
+        current = _probe_process(pid)
+        self._recover_running_jobs_after_lease = False
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT pid FROM queue_worker_lease WHERE name = 'local-priority-worker'"
+                "SELECT pid, process_identity, acquired_at FROM queue_worker_lease "
+                "WHERE name = 'local-priority-worker'"
             ).fetchone()
             if row is None:
                 connection.execute(
-                    "INSERT INTO queue_worker_lease (name, pid, acquired_at) VALUES ('local-priority-worker', ?, ?)",
-                    (pid, time.time()),
+                    "INSERT INTO queue_worker_lease (name, pid, process_identity, acquired_at) "
+                    "VALUES ('local-priority-worker', ?, ?, ?)",
+                    (pid, current.identity, time.time()),
                 )
                 connection.commit()
+                self._recover_running_jobs_after_lease = True
                 return True
             owner = int(row["pid"])
-            if owner == pid:
+            owner_identity = row["process_identity"]
+            owner_probe = current if owner == pid else _probe_process(owner)
+            owner_is_same_process = owner == pid and owner_probe.exists and (
+                not owner_identity or not owner_probe.identity or owner_identity == owner_probe.identity
+            )
+            if owner_is_same_process:
                 connection.commit()
                 return True
-            try:
-                os.kill(owner, 0)
-                owner_alive = True
-            except OSError:
-                owner_alive = False
-            if not owner_alive:
+            if not owner_probe.exists or (owner_identity and owner_probe.identity and owner_identity != owner_probe.identity):
                 connection.execute(
-                    "UPDATE queue_worker_lease SET pid = ?, acquired_at = ? WHERE name = 'local-priority-worker'",
-                    (pid, time.time()),
+                    "UPDATE queue_worker_lease SET pid = ?, process_identity = ?, acquired_at = ? "
+                    "WHERE name = 'local-priority-worker'",
+                    (pid, current.identity, time.time()),
                 )
                 connection.commit()
+                self._recover_running_jobs_after_lease = True
                 logger.warning("Fila: lease de worker abandonado por PID %s foi recuperado.", owner)
                 return True
             connection.commit()
             return False
+
+    def _recover_interrupted_jobs(self) -> None:
+        """Marca execução antiga como interrompida somente após obter o lease."""
+        with self._connect() as connection:
+            updated = connection.execute(
+                "UPDATE jobs SET status = 'interrupted', finished_at = ?, error = ? WHERE status = 'running'",
+                (time.time(), json.dumps({"status_code": 499, "code": "INTERRUPTED",
+                                           "detail": "Backend interrompido. Escolha repetir ou cancelar."})),
+            ).rowcount
+        if updated:
+            logger.warning("Fila: %s tarefa(s) de worker anterior foram marcadas como interrompidas.", updated)
 
     def _claim_next(self) -> dict | None:
         with self._connect() as connection:
