@@ -847,8 +847,11 @@ async function aplicarCortesDesativadosNaSequenciaAtiva() {
     const selecao = await sequencia.getSelection();
     for (const clipe of desativados) selecao.addItem(clipe, true);
     const editor = premiere.SequenceEditor.getEditor(sequencia);
+    // VIDEO alinhava somente pela grade de video; em uma sequencia gerada pelo
+    // painel isso podia deixar lacunas nas faixas de audio. ANY faz o Extract
+    // considerar juntos todos os itens selecionados de video e audio.
     const tipoMidia = (premiere.Constants && premiere.Constants.MediaType &&
-      premiere.Constants.MediaType.VIDEO) || 0;
+      (premiere.Constants.MediaType.ANY || premiere.Constants.MediaType.VIDEO)) || 0;
     let aplicado = false;
     projeto.lockedAccess(() => {
       projeto.executeTransaction((transacao) => {
@@ -857,7 +860,7 @@ async function aplicarCortesDesativadosNaSequenciaAtiva() {
       }, "Excluir clipes desativados e fechar lacunas");
     });
     if (!aplicado) throw new Error("O Premiere não conseguiu aplicar a exclusão de ondulação.");
-    definirStatus(desativados.length + " clipe(s) desativado(s) removido(s) de '" + sequencia.name + "'. Lacunas fechadas. Use Ctrl+Z para desfazer.");
+    definirStatus(desativados.length + " clipe(s) desativado(s) removido(s) de '" + sequencia.name + "'. Lacunas de vídeo e áudio fechadas. Use Ctrl+Z para desfazer.");
   } catch (erro) {
     console.error("[Decupagem] Falha ao aplicar cortes:", erro);
     definirStatus("Aplicar cortes: " + (erro.message || String(erro)));

@@ -24,6 +24,8 @@
       #btnLettering { background:#7954d8; }
       #btnAbertura { background:#d14670; }
       #btnAuditar { background:#c75b22; }
+      #btnAplicarCortes { background:#b56b16; }
+      #btnAplicarCortes:hover { background:#d0801c; }
       .opcao { display:block; margin-top:12px; font-size:13px; }
       .opcao input { width:auto; min-height:auto; margin:0 6px 0 0; vertical-align:middle; }
       .aviso { margin:5px 0 0; color:#c4c4c4; font-size:11px; }
@@ -127,7 +129,7 @@
         <div class="cabecalho-texto">
           <h1>Assistente de Decupagem</h1>
           <p class="subtitulo">Pré-edição e apoio pedagógico por IA</p>
-          <span class="versao-painel">PAINEL v0.2.13</span>
+          <span class="versao-painel">PAINEL v0.2.14</span>
         </div>
       </header>
       <section class="bloco" data-workflow="cortar">
@@ -145,7 +147,7 @@
         <button id="btnProcessar" type="button">Selecionar fontes e processar</button>
         <button id="btnTentarNovamente" type="button" title="Repete o processamento com os mesmos caminhos e opções da última tentativa.">Tentar novamente</button>
         <button id="btnAplicarCortes" type="button">Excluir mídias desativadas e fechar lacunas</button>
-        <p class="aviso">Usa sempre a sequência ativa. Remove todos os clipes desativados de vídeo e áudio com exclusão de ondulação; use Ctrl+Z no Premiere para desfazer.</p>
+        <p class="aviso">Usa sempre a sequência ativa. Remove clipes desativados com exclusão de ondulação; use Ctrl+Z no Premiere para desfazer.</p>
       </section>
       <section class="fila-resumo" id="centralTarefas">
         <h2>Fila de tarefas</h2>
