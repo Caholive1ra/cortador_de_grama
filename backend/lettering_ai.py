@@ -16,19 +16,21 @@ class LetteringModelError(RuntimeError):
 
 
 def sugerir_letterings(segmentos: list[dict], modo_economico: bool = False, contexto_curso: str = "") -> list[dict]:
-    from lettering_context import selecionar, siglas_obrigatorias
+    from lettering_context import complementar_com_cobertura_local
     try:
         logger.info("Lettering IA: inicio | segmentos=%s | economico=%s | contexto=%s caracteres",
                     len(segmentos), modo_economico, len(contexto_curso or ""))
+        from lettering_context import selecionar
         sugestoes = selecionar(segmentos, _solicitar_json_para_lettering, contexto_curso, modo_economico)
+        sugestoes = complementar_com_cobertura_local(sugestoes, segmentos, contexto_curso)
         logger.info("Lettering IA: selecao contextual concluida | sugestoes=%s", len(sugestoes))
         return sugestoes
     except Exception as exc:
         logger.warning(
-            "Revisao contextual nao concluiu (%s: %s); entregando somente siglas detectadas localmente.",
+            "Revisao contextual nao concluiu (%s: %s); entregando cobertura tecnica e siglas locais.",
             type(exc).__name__, exc,
         )
-        return siglas_obrigatorias(segmentos)
+        return complementar_com_cobertura_local([], segmentos, contexto_curso)
 
 
 

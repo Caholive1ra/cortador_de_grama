@@ -18,6 +18,12 @@ JANELA_REPETICAO_SEGUNDOS = 15.0
 SIMILARIDADE_REPETICAO = 0.72
 MINIMO_PALAVRAS_REPETICAO = 3
 JANELA_MICROSEGMENTO_SEGUNDOS = 2.0
+# A decisao semantica e feita por microsegmento. Sem uma margem, remover um
+# microsegmento inteiro pode levar junto o fim da frase anterior ou o inicio
+# da seguinte. Preservamos meio segundo em cada fronteira fala/corte: e uma
+# escolha deliberadamente conservadora, pois e preferivel deixar uma pequena
+# respiracao a amputar um fonema ou palavra do editor.
+MARGEM_SEGURANCA_CORTE_SEGUNDOS = 0.5
 GATILHOS_ERRO += ("ficou ruim essa parte", "deixa eu voltar essa parte", "opa")
 GATILHOS_ERRO += (
     "deixa eu ver um gancho", "deixa eu pegar um gancho",
@@ -117,10 +123,62 @@ def classificar_segmentos(
             "reason": "silencio" if descarte else "pausa_curta",
         })
 
+    classificados = _proteger_limites_de_fala(classificados)
+
     total_v1 = sum(1 for item in classificados if item["track"] == "V1")
     total_v2 = sum(1 for item in classificados if item["track"] == "V2")
     logger.info("Análise concluída. Descartes: %s. Trechos úteis: %s.", total_v1, total_v2)
     return classificados
+
+
+def _proteger_limites_de_fala(segmentos: list[dict]) -> list[dict]:
+    """Mantem uma curta margem de fala nas bordas de um descarte editorial.
+
+    Silencios nao recebem margem. Para fala marcada como erro, retake ou
+    comando de corte, a margem so aparece quando existe fala habilitada ao
+    lado correspondente. Assim, a primeira/ultima fala da midia nao ganha
+    conteudo artificial e cortes consecutivos continuam formando um bloco.
+    """
+    resultado: list[dict] = []
+    total = len(segmentos)
+    for indice, segmento in enumerate(segmentos):
+        habilitado = bool(segmento.get("enabled", segmento.get("track") != "V1"))
+        if habilitado or segmento.get("reason") == "silencio":
+            resultado.append(segmento)
+            continue
+
+        inicio, fim = float(segmento["start"]), float(segmento["end"])
+        duracao = fim - inicio
+        anterior_habilitado = indice > 0 and bool(
+            segmentos[indice - 1].get("enabled", segmentos[indice - 1].get("track") != "V1")
+        )
+        proximo_habilitado = indice + 1 < total and bool(
+            segmentos[indice + 1].get("enabled", segmentos[indice + 1].get("track") != "V1")
+        )
+        # Nao permitimos que as duas margens consumam todo um descarte curto.
+        # Com uma unica fronteira, metade do trecho ainda fica marcada para
+        # corte; com duas, pelo menos um terco continua descartado.
+        fronteiras = int(anterior_habilitado) + int(proximo_habilitado)
+        limite_da_duracao = duracao / 3 if fronteiras == 2 else duracao / 2
+        margem = min(MARGEM_SEGURANCA_CORTE_SEGUNDOS, limite_da_duracao)
+        margem_inicio = margem if anterior_habilitado else 0.0
+        margem_fim = margem if proximo_habilitado else 0.0
+
+        if margem_inicio:
+            resultado.append({
+                **segmento, "end": inicio + margem_inicio, "track": "V2", "enabled": True,
+                "reason": "margem_seguranca_inicio",
+            })
+        if fim - margem_fim > inicio + margem_inicio:
+            resultado.append({
+                **segmento, "start": inicio + margem_inicio, "end": fim - margem_fim,
+            })
+        if margem_fim:
+            resultado.append({
+                **segmento, "start": fim - margem_fim, "track": "V2", "enabled": True,
+                "reason": "margem_seguranca_fim",
+            })
+    return resultado
 
 
 def _criar_microsegmentos(segmentos: list[dict]) -> list[dict]:

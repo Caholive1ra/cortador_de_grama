@@ -80,7 +80,10 @@
          .ativo e as propriedades explícitas formam o modo compatível do overlay. */
       /* Cartao de atividade: acompanha a tarefa, mas nao bloqueia a navegacao
          entre Corte, Abertura, Letterings e Auditoria. */
-      .carregamento { position:fixed; z-index:9999; top:0; right:0; bottom:0; left:0; display:none; visibility:hidden; align-items:flex-end; justify-content:flex-end; padding:12px; pointer-events:none; background:transparent; }
+      .carregamento { position:fixed; z-index:2147483647; isolation:isolate; top:0; right:0; bottom:0; left:0; display:none; visibility:hidden; align-items:flex-end; justify-content:flex-end; padding:12px; pointer-events:none; background:transparent; }
+      /* No UXP, textareas podem ser compostos numa camada nativa acima do HTML
+         e ignorar z-index. Durante a tarefa, os dados ja foram enviados. */
+      body.tarefa-em-andamento textarea { visibility:hidden; }
       .carregamento[hidden] { display:none; }
       .carregamento.ativo { display:flex !important; visibility:visible !important; opacity:1 !important; }
       .carregamento-caixa { position:relative; width:calc(100% - 24px); max-width:330px; padding:17px 16px 14px; border:1px solid #663146; border-radius:12px; text-align:center; pointer-events:auto; background:linear-gradient(145deg,#2b2027,#1d1d22 58%,#241722); box-shadow:0 14px 36px rgba(0,0,0,.65); animation:cartao-flutuar 3.4s ease-in-out infinite; transition:width .22s ease, padding .22s ease; }
@@ -141,6 +144,8 @@
         <p class="aviso">Use somente se quiser análise textual mais rápida. Sem esta opção, o sistema sempre analisa o áudio completo.</p>
         <button id="btnProcessar" type="button">Selecionar fontes e processar</button>
         <button id="btnTentarNovamente" type="button" title="Repete o processamento com os mesmos caminhos e opções da última tentativa.">Tentar novamente</button>
+        <button id="btnAplicarCortes" type="button">Excluir mídias desativadas e fechar lacunas</button>
+        <p class="aviso">Usa sempre a sequência ativa. Remove todos os clipes desativados de vídeo e áudio com exclusão de ondulação; use Ctrl+Z no Premiere para desfazer.</p>
       </section>
       <section class="fila-resumo" id="centralTarefas">
         <h2>Fila de tarefas</h2>
@@ -158,9 +163,9 @@
       <section class="bloco" data-workflow="letterings">
         <h2>Indicar letterings</h2>
         <p>Textos de até 4 palavras, selecionados pelo contexto da aula. Siglas recebem indicação a cada menção.</p>
-        <label class="opcao" for="letteringContext">Contexto do curso e glossário (opcional)</label>
+        <label class="opcao" for="letteringContext">Contexto, glossário e indicações de lettering (opcional)</label>
         <textarea id="letteringContext" maxlength="12000" style="width:100%;min-height:90px"
-          placeholder="Tema, público, objetivo da aula, roteiro e significados confirmados das siglas"></textarea>
+          placeholder="Tema e glossário. Você também pode colar uma lista:&#10;- Change Owner&#10;- Change Mode&#10;- Usuário root/Superusuário/SUDO"></textarea>
         <p class="aviso">Selecione um render completo da sequência final, desde o início e sem alterar os tempos. Você pode continuar editando outras sequências: os marcadores serão inseridos nesta sequência ao final. A análise usa a fala editada; slides e textos já na imagem precisam de conferência visual.</p>
         <p>Indique a sequência revisada pelo humano para encontrar os pontos que precisam de texto.</p>
         <button id="btnLettering" data-task="lettering" type="button">Selecionar sequência e indicar letterings</button>

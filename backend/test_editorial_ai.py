@@ -149,8 +149,10 @@ def test_logica_mantem_conteudo_quando_modelo_nao_marca(
     ])
 
     assert resultado[0]["enabled"] is True
-    assert resultado[1]["enabled"] is False
-    assert resultado[1]["reason"] == "devaneio"
+    descartes = [item for item in resultado if item["reason"] == "devaneio"]
+    assert len(descartes) == 1
+    assert descartes[0]["enabled"] is False
+    assert any(item["reason"] == "margem_seguranca_inicio" for item in resultado)
 
 
 # ==========================================================
