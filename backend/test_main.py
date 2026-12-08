@@ -95,7 +95,8 @@ def test_health_check(monkeypatch) -> None:
     monkeypatch.setattr("main.NVIDIA_MODEL", "moonshotai/kimi-k3")
     resposta = client.get("/health")
     assert resposta.status_code == 200
-    assert resposta.json() == {
+    body = resposta.json()
+    assert body == {
         "status": "ok",
         "revision": "retake-pairs-v21",
         "gemini_model": "gemini-2.5-flash",
@@ -104,13 +105,39 @@ def test_health_check(monkeypatch) -> None:
         "gemma_configured": "yes",
         "nvidia_model": "moonshotai/kimi-k3",
         "nvidia_configured": "no",
+        "worker": body["worker"],
     }
+    assert {"available", "local", "reason"} <= set(body["worker"])
 
 
 def test_backend_local_responde_sem_token() -> None:
     """O painel UXP deve se conectar sem credencial ou configuração manual."""
     resposta = client.get("/health")
     assert resposta.status_code == 200
+
+
+def test_fila_nao_cria_tarefa_sem_worker(monkeypatch) -> None:
+    """HTTP da API nao pode ser confundido com capacidade de processamento."""
+    from fastapi import HTTPException
+    from main import JobRequest, create_job
+
+    monkeypatch.setattr("main.JOB_QUEUE.ensure_worker", lambda _executor: False)
+    monkeypatch.setattr("main.JOB_QUEUE.worker_status", lambda: {"available": False, "reason": "sem worker"})
+    with pytest.raises(HTTPException) as exc:
+        create_job(JobRequest(task="process", payload={"pgm_path": "aula.mp4"}))
+    assert exc.value.status_code == 503
+    assert exc.value.detail["code"] == "WORKER_UNAVAILABLE"
+
+
+def test_polling_nao_aguarda_tarefa_sem_worker(monkeypatch) -> None:
+    from fastapi import HTTPException
+    from main import get_job
+
+    monkeypatch.setattr("main.JOB_QUEUE.ensure_worker", lambda _executor: False)
+    with pytest.raises(HTTPException) as exc:
+        get_job("job-sem-consumidor")
+    assert exc.value.status_code == 503
+    assert exc.value.detail["code"] == "WORKER_UNAVAILABLE"
 
 
 def test_abertura_curta_e_entregue_com_aviso(monkeypatch, tmp_path) -> None:

@@ -10,7 +10,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
-from contextlib import ExitStack
+from contextlib import ExitStack, asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -82,10 +82,22 @@ LIMITE_AULA_MODO_COMPLETO_SEGUNDOS = 3600.0
 # por escolha explicita, pois nao identifica eventos audiveis como tosse e
 # risada. Midias acima de uma hora pedem essa escolha ao operador.
 
+@asynccontextmanager
+async def backend_lifespan(_app: FastAPI):
+    # O worker so nasce quando o servidor realmente esta ativo. Isso evita que
+    # imports do Uvicorn/testes criem um consumidor sem API correspondente.
+    JOB_QUEUE.start(_execute_queued_job)
+    try:
+        yield
+    finally:
+        JOB_QUEUE.stop()
+
+
 app = FastAPI(
     title="Assistente de Decapagem",
     description="Backend local para pré-edição de aulas (Pancake Editing).",
     version="0.1.0",
+    lifespan=backend_lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -217,12 +229,14 @@ class EconomicModeRequiredError(ValueError):
 
 
 @app.get("/health")
-def health_check() -> dict[str, str]:
+def health_check() -> dict:
     """Confirma que o servidor local está no ar."""
     try:
         logger.info("Health-check solicitado.")
+        worker = JOB_QUEUE.worker_status()
         return {
             "status": "ok",
+            "worker": worker,
             "revision": BACKEND_REVISION,
             "gemini_model": GEMINI_MODEL,
             "gemini_configured": "yes" if GEMINI_API_KEY else "no",
@@ -1014,9 +1028,6 @@ def _execute_queued_job(task: str, payload: dict, report_progress=None, is_cance
         raise JobExecutionError(exc.status_code, exc.detail) from exc
 
 
-JOB_QUEUE.start(_execute_queued_job)
-
-
 def _validar_job(task: str, payload: dict) -> None:
     if task == "process":
         MediaRequest(**payload)
@@ -1045,6 +1056,14 @@ def create_job(request: JobRequest) -> dict:
         _validar_job(request.task, request.payload)
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Dados invalidos para a tarefa: {exc}") from exc
+    # 202 sem consumidor seria uma promessa falsa: o painel ficaria fazendo
+    # polling de uma tarefa que nao tem possibilidade real de execucao.
+    if not JOB_QUEUE.ensure_worker(_execute_queued_job):
+        estado = JOB_QUEUE.worker_status()
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "WORKER_UNAVAILABLE", "message": "Worker local indisponivel.", "worker": estado},
+        )
     job = JOB_QUEUE.enqueue(
         request.task, request.payload, JOB_PRIORITIES[request.task], _titulo_job(request.task, request.payload),
     )
@@ -1077,6 +1096,14 @@ def retry_job(job_id: str) -> dict:
 @app.get("/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
     """Informa se uma tarefa aguarda, executa, concluiu ou falhou."""
+    # O polling tambem e uma oportunidade de reparar uma thread que caiu. Se
+    # nao houver consumidor, encerra o polling com 503 em vez de manter o
+    # painel aguardando uma tarefa sem possibilidade de execucao.
+    if not JOB_QUEUE.ensure_worker(_execute_queued_job):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "WORKER_UNAVAILABLE", "message": "Worker local indisponivel."},
+        )
     job = JOB_QUEUE.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Tarefa nao encontrada.")

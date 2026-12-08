@@ -9,6 +9,7 @@ import os
 import sqlite3
 import threading
 import time
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -109,6 +110,7 @@ class PriorityJobQueue:
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
         self._thread: threading.Thread | None = None
+        self._heartbeat_thread: threading.Thread | None = None
         self._recover_running_jobs_after_lease = False
         self._initialize_database()
 
@@ -135,6 +137,7 @@ class PriorityJobQueue:
                     result TEXT,
                     error TEXT
                     ,progress TEXT
+                    ,dedupe_key TEXT
                 )
             """)
             connection.execute("""
@@ -142,7 +145,8 @@ class PriorityJobQueue:
                     name TEXT PRIMARY KEY,
                     pid INTEGER NOT NULL,
                     process_identity TEXT,
-                    acquired_at REAL NOT NULL
+                    acquired_at REAL NOT NULL,
+                    heartbeat_at REAL
                 )
             """)
             columns = {row[1] for row in connection.execute("PRAGMA table_info(jobs)")}
@@ -154,19 +158,41 @@ class PriorityJobQueue:
                 connection.execute("ALTER TABLE jobs ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0")
             if "progress" not in columns:
                 connection.execute("ALTER TABLE jobs ADD COLUMN progress TEXT")
+            if "dedupe_key" not in columns:
+                connection.execute("ALTER TABLE jobs ADD COLUMN dedupe_key TEXT")
             lease_columns = {row[1] for row in connection.execute("PRAGMA table_info(queue_worker_lease)")}
             if "process_identity" not in lease_columns:
                 connection.execute("ALTER TABLE queue_worker_lease ADD COLUMN process_identity TEXT")
+            if "heartbeat_at" not in lease_columns:
+                connection.execute("ALTER TABLE queue_worker_lease ADD COLUMN heartbeat_at REAL")
+
+    @staticmethod
+    def _dedupe_key(task: str, payload: dict) -> str:
+        """Chave estavel para reenvios do mesmo painel."""
+        encoded = json.dumps({"task": task, "payload": payload}, sort_keys=True,
+                             ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
     def enqueue(self, task: str, payload: dict, priority: int, title: str = "") -> dict:
         job_id = uuid4().hex
         created_at = time.time()
+        dedupe_key = self._dedupe_key(task, payload)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT id FROM jobs WHERE dedupe_key = ? AND status IN ('queued', 'running')",
+                (dedupe_key,),
+            ).fetchone()
+            if existing:
+                connection.commit()
+                logger.info("Fila: reenvio idempotente | id=%s | tipo=%s", existing["id"], task)
+                return self.get(existing["id"]) or {"id": existing["id"], "status": "queued"}
             connection.execute(
-                "INSERT INTO jobs (id, task, title, payload, priority, status, created_at) "
-                "VALUES (?, ?, ?, ?, ?, 'queued', ?)",
-                (job_id, task, title, json.dumps(payload), priority, created_at),
+                "INSERT INTO jobs (id, task, title, payload, priority, status, created_at, dedupe_key) "
+                "VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)",
+                (job_id, task, title, json.dumps(payload), priority, created_at, dedupe_key),
             )
+            connection.commit()
         self._wake_event.set()
         logger.info("Fila: tarefa criada | id=%s | tipo=%s | prioridade=%s | aula=%s", job_id, task, priority, title)
         operacoes_logger.info("FILA | AGUARDANDO | %s | prioridade=%s", title or task, priority)
@@ -267,15 +293,83 @@ class PriorityJobQueue:
     def start(self, executor) -> None:
         if self._thread and self._thread.is_alive():
             return
+        restarting_dead_worker = self._thread is not None
+        self._stop_event.clear()
         if not self._acquire_worker_lease():
             logger.info("Fila: outro processo ja possui o worker; esta instancia somente atende a API.")
             return
         if self._recover_running_jobs_after_lease:
             self._recover_interrupted_jobs()
+        elif restarting_dead_worker:
+            # A thread pode morrer por erro de SQLite/IO fora do executor. O
+            # processo ainda possui o lease, mas nenhum worker consumiria o
+            # registro em running sem esta recuperacao.
+            self._recover_interrupted_jobs()
         self._thread = threading.Thread(
             target=self._run, args=(executor,), name="priority-job-worker", daemon=True,
         )
         self._thread.start()
+        self._heartbeat_thread = threading.Thread(
+            target=self._heartbeat_loop, name="priority-job-worker-lease", daemon=True,
+        )
+        self._heartbeat_thread.start()
+
+    def ensure_worker(self, executor) -> bool:
+        """Garante worker local ou confirma um consumidor ativo em outra instancia."""
+        self.start(executor)
+        return self.worker_status()["available"]
+
+    def worker_status(self) -> dict:
+        """Estado do consumidor, diferente de a API somente responder HTTP."""
+        local_alive = bool(self._thread and self._thread.is_alive())
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT pid, heartbeat_at FROM queue_worker_lease WHERE name = 'local-priority-worker'"
+            ).fetchone()
+        if row is None:
+            return {"available": local_alive, "local": local_alive, "reason": "sem lease"}
+        probe = _probe_process(int(row["pid"]))
+        heartbeat = row["heartbeat_at"]
+        fresh = heartbeat is not None and time.time() - float(heartbeat) < 10
+        # Um lease do proprio processo sem thread viva e indisponibilidade, nao
+        # um "worker externo". Isso permite que ensure_worker o reinicie.
+        available = local_alive or (int(row["pid"]) != os.getpid() and probe.exists and fresh)
+        return {"available": available, "local": local_alive, "pid": row["pid"],
+                "heartbeat_at": heartbeat,
+                "reason": "ok" if available else "lease sem worker ativo"}
+
+    def stop(self) -> None:
+        """Para o worker ocioso sem soltar lease durante uma transcricao ativa."""
+        self._stop_event.set()
+        self._wake_event.set()
+        if self._thread:
+            self._thread.join(timeout=2)
+        if self._thread and self._thread.is_alive():
+            logger.warning("Fila: encerramento durante tarefa; lease sera recuperado no proximo processo.")
+            return
+        self._release_worker_lease()
+
+    def _heartbeat_loop(self) -> None:
+        while not self._stop_event.wait(2):
+            self._refresh_lease()
+
+    def _refresh_lease(self) -> None:
+        current = _probe_process(os.getpid())
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE queue_worker_lease SET heartbeat_at = ? WHERE name = 'local-priority-worker' "
+                "AND pid = ? AND (process_identity IS NULL OR ? IS NULL OR process_identity = ?)",
+                (time.time(), os.getpid(), current.identity, current.identity),
+            )
+
+    def _release_worker_lease(self) -> None:
+        current = _probe_process(os.getpid())
+        with self._connect() as connection:
+            connection.execute(
+                "DELETE FROM queue_worker_lease WHERE name = 'local-priority-worker' AND pid = ? "
+                "AND (process_identity IS NULL OR ? IS NULL OR process_identity = ?)",
+                (os.getpid(), current.identity, current.identity),
+            )
 
     def _acquire_worker_lease(self) -> bool:
         """Garante um unico worker quando o Uvicorn cria processo supervisor."""
@@ -290,9 +384,9 @@ class PriorityJobQueue:
             ).fetchone()
             if row is None:
                 connection.execute(
-                    "INSERT INTO queue_worker_lease (name, pid, process_identity, acquired_at) "
-                    "VALUES ('local-priority-worker', ?, ?, ?)",
-                    (pid, current.identity, time.time()),
+                    "INSERT INTO queue_worker_lease (name, pid, process_identity, acquired_at, heartbeat_at) "
+                    "VALUES ('local-priority-worker', ?, ?, ?, ?)",
+                    (pid, current.identity, time.time(), time.time()),
                 )
                 connection.commit()
                 self._recover_running_jobs_after_lease = True
@@ -308,9 +402,9 @@ class PriorityJobQueue:
                 return True
             if not owner_probe.exists or (owner_identity and owner_probe.identity and owner_identity != owner_probe.identity):
                 connection.execute(
-                    "UPDATE queue_worker_lease SET pid = ?, process_identity = ?, acquired_at = ? "
+                    "UPDATE queue_worker_lease SET pid = ?, process_identity = ?, acquired_at = ?, heartbeat_at = ? "
                     "WHERE name = 'local-priority-worker'",
-                    (pid, current.identity, time.time()),
+                    (pid, current.identity, time.time(), time.time()),
                 )
                 connection.commit()
                 self._recover_running_jobs_after_lease = True
@@ -323,9 +417,10 @@ class PriorityJobQueue:
         """Marca execução antiga como interrompida somente após obter o lease."""
         with self._connect() as connection:
             updated = connection.execute(
-                "UPDATE jobs SET status = 'interrupted', finished_at = ?, error = ? WHERE status = 'running'",
-                (time.time(), json.dumps({"status_code": 499, "code": "INTERRUPTED",
-                                           "detail": "Backend interrompido. Escolha repetir ou cancelar."})),
+                "UPDATE jobs SET status = 'queued', started_at = NULL, finished_at = NULL, "
+                "cancel_requested = 0, error = NULL, progress = ? WHERE status = 'running'",
+                (json.dumps({"stage": "Recuperada apos reinicializacao", "percent": 0,
+                             "updated_at": time.time()}, ensure_ascii=False),),
             ).rowcount
         if updated:
             logger.warning("Fila: %s tarefa(s) de worker anterior foram marcadas como interrompidas.", updated)

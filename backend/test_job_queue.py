@@ -42,7 +42,7 @@ def test_posicao_reflete_as_tarefas_mais_prioritarias(tmp_path) -> None:
     assert queue.get(lettering["id"])["queue_position"] == 3
 
 
-def test_interrompida_nao_volta_a_fila_sem_confirmacao(tmp_path) -> None:
+def test_execucao_abandonada_volta_a_fila_automaticamente(tmp_path) -> None:
     database = tmp_path / "jobs.sqlite3"
     queue = PriorityJobQueue(database)
     job = queue.enqueue("audit", {}, priority=10, title="Auditoria: aula.mp4")
@@ -54,10 +54,18 @@ def test_interrompida_nao_volta_a_fila_sem_confirmacao(tmp_path) -> None:
     assert restarted.get(job["id"])["status"] == "running"
     assert restarted._acquire_worker_lease() is True
     restarted._recover_interrupted_jobs()
-    interrupted = restarted.get(job["id"])
-    assert interrupted["status"] == "interrupted"
-    assert "Escolha repetir" in interrupted["error"]["detail"]
-    assert restarted.retry(job["id"])["status"] == "queued"
+    recovered = restarted.get(job["id"])
+    assert recovered["status"] == "queued"
+    assert recovered["progress"]["stage"] == "Recuperada apos reinicializacao"
+
+
+def test_reenvio_do_mesmo_payload_reutiliza_tarefa_ativa(tmp_path) -> None:
+    queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    first = queue.enqueue("process", {"pgm_path": "aula.mp4"}, priority=0)
+    repeated = queue.enqueue("process", {"pgm_path": "aula.mp4"}, priority=0)
+
+    assert repeated["id"] == first["id"]
+    assert len(queue.list()) == 1
 
 
 def test_cancelar_so_remove_tarefa_aguardando(tmp_path) -> None:

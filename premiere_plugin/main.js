@@ -6,7 +6,7 @@ const BACKEND_BASE_URL = "http://localhost:8000";
 const JOBS_URL = BACKEND_BASE_URL + "/jobs";
 const LEARNING_URL = BACKEND_BASE_URL + "/learning/compare-xml";
 const HEALTH_URL = BACKEND_BASE_URL + "/health";
-const NOME_TAREFA = { process: "Corte", opening: "Abertura", audit: "Auditoria", lettering: "Lettering" };
+const NOME_TAREFA = { process: "Corte", opening: "Abertura", audit: "Auditoria", lettering: "Lettering", motion: "Briefing Motion" };
 let ultimaSolicitacaoDeProcessamento = null;
 let corteEmAndamento = false;
 let ultimoXmlGeradoPath = null;
@@ -31,7 +31,13 @@ async function verificarBackendLocal() {
   try {
     const resposta = await backendFetch(HEALTH_URL);
     if (!resposta.ok) throw new Error("HTTP " + resposta.status);
-    definirStatus("Backend local conectado. Escolha uma ação para iniciar.");
+    const dados = await resposta.json();
+    if (!dados.worker || !dados.worker.available) {
+      definirStatus("Backend conectado, mas o worker da fila ainda nao esta disponivel. Aguarde a reconexao antes de enviar uma tarefa.");
+      return false;
+    }
+    definirStatus("Backend e worker local conectados. Escolha uma ação para iniciar.");
+    return true;
   } catch (erro) {
     // Algumas versões do UXP podem negar esta sondagem inicial e, ainda assim,
     // permitir a chamada usada pela ação escolhida. Não mostramos um falso
@@ -504,7 +510,14 @@ async function enfileirarTarefa(task, payload) {
   if (!resposta.ok) {
     const detalhe = await resposta.text();
     esconderCarregamento();
-    throw new Error("Não foi possível entrar na fila (HTTP " + resposta.status + "): " + detalhe);
+    let mensagem = detalhe;
+    try {
+      const erro = JSON.parse(detalhe);
+      if (erro.detail && erro.detail.code === "WORKER_UNAVAILABLE") {
+        mensagem = "O backend respondeu, mas o worker da fila esta indisponivel. Nenhuma tarefa foi criada; aguarde a reconexao e tente novamente.";
+      }
+    } catch (_) {}
+    throw new Error("Não foi possível entrar na fila (HTTP " + resposta.status + "): " + mensagem);
   }
   const job = await resposta.json();
   atualizarCentralDeTarefas();
