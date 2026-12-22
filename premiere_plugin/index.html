@@ -4,134 +4,177 @@
     <meta charset="UTF-8" />
     <title>Assistente de Decupagem</title>
     <style>
-      html, body { margin:0; padding:0; width:100%; height:100%; background:#151515; color:#e8e8e8; font-family:Arial,sans-serif; }
-      body { overflow-y:auto; overflow-x:hidden; }
-      .painel { padding:18px; }
-      .cabecalho { position:relative; display:flex; align-items:center; gap:14px; min-height:96px; margin:-18px -18px 18px; padding:18px; text-align:left; background:linear-gradient(135deg,#252525 0%,#191919 62%,#301326 100%); border-bottom:1px solid #3d3d3d; overflow:hidden; }
-      .cabecalho::after { content:""; position:absolute; right:-36px; top:-48px; width:150px; height:150px; border:26px solid rgba(237,20,91,.25); border-radius:50%; }
-      .logo { position:relative; z-index:1; flex:0 0 82px; width:82px; max-height:34px; object-fit:contain; object-position:left center; }
-      .cabecalho-texto { position:relative; z-index:1; min-width:0; }
-      h1 { margin:0 0 5px; font-size:19px; line-height:1.15; letter-spacing:.2px; }
-      .subtitulo { margin:0; color:#c4c4c4; font-size:12px; line-height:1.35; }
-      .versao-painel { display:inline-block; margin-top:6px; padding:3px 7px; border:1px solid #6c3a50; border-radius:999px; color:#ef9ab6; background:rgba(237,20,91,.1); font-size:10px; font-weight:bold; letter-spacing:.4px; }
-      .bloco { margin-bottom:14px; padding:14px; background:#2a2a2a; border:1px solid #444; border-radius:8px; }
-      h2 { margin:0 0 8px; font-size:16px; }
-      p { font-size:13px; line-height:1.4; }
-      select, input[type="button"], button { display:block; width:100%; min-height:42px; margin-top:10px; padding:9px; border-radius:6px; border:1px solid #555; font-size:14px; font-weight:bold; }
-      select { color:#eee; background:#1e1e1e; }
-      input[type="button"], button { color:white; background:#3d8bfd; cursor:pointer; }
-      input[type="button"]:hover, button:hover { background:#5aa0ff; }
-      #btnLettering { background:#7954d8; }
-      #btnAbertura { background:#d14670; }
-      #btnAuditar { background:#c75b22; }
-      #btnAplicarCortes { background:#b56b16; }
-      #btnAplicarCortes:hover { background:#d0801c; }
-      .opcao { display:block; margin-top:12px; font-size:13px; }
-      .opcao input { width:auto; min-height:auto; margin:0 6px 0 0; vertical-align:middle; }
-      .aviso { margin:5px 0 0; color:#c4c4c4; font-size:11px; }
-      #btnModoEconomico { display:none; background:#c46b13; }
+      :root { --fiap-bg:#151517; --fiap-card:#242428; --fiap-secondary:#1c1c20; --fiap-field:#141416; --fiap-border:#343439; --fiap-accent:#ed145b; --fiap-text:#f4f4f5; --fiap-muted:#b7b7bd; --fiap-success:#35bd72; --fiap-warning:#f0a13a; --fiap-error:#e3515b; }
+      html, body { margin:0; padding:0; width:100%; height:100%; background:var(--fiap-bg); color:var(--fiap-text); font-family:Arial,sans-serif; }
+      body { overflow:hidden; }
+      title { display:none; }
+      .app-shell { position:relative; display:flex; width:100%; height:100%; overflow:hidden; }
+      .workspace { display:flex; flex:1 1 0; width:0; min-width:0; height:100%; flex-direction:column; overflow:hidden; }
+      .workspace-columns { display:flex; flex:1 1 0; min-height:0; min-width:0; overflow:hidden; }
+      .painel { flex:65 1 0; width:auto; min-width:0; height:100%; box-sizing:border-box; padding:12px 14px 12px 12px; overflow-y:auto; overflow-x:hidden; }
+      .cabecalho { display:flex; flex:0 0 auto; align-items:center; margin:0 12px; padding:4px 0 8px; text-align:left; border-bottom:1px solid var(--fiap-border); }
+      .logo { flex:0 0 56px; width:56px; max-height:24px; margin-right:10px; object-fit:contain; }
+      .cabecalho-texto { flex:1 1 0; min-width:0; }
+      h1 { margin:0 0 2px; font-size:16px; line-height:1.2; }
+      .subtitulo { margin:0; color:var(--fiap-muted); font-size:11px; line-height:1.3; }
+      .versao-painel { display:inline-block; padding:2px 6px; border:1px solid var(--fiap-border); border-radius:999px; color:var(--fiap-muted); background:var(--fiap-secondary); font-size:9px; font-weight:bold; letter-spacing:.4px; }
+      .bloco { width:auto; min-width:0; margin:0 0 12px; padding:14px; background:var(--fiap-card); border:1px solid var(--fiap-border); border-radius:8px; }
+      h2 { margin:0 0 8px; font-size:15px; }
+      p { font-size:12px; line-height:1.4; }
+      select, textarea, input[type="text"] { display:block; box-sizing:border-box; width:100%; max-width:none; min-width:0; margin-top:7px; padding:8px; color:var(--fiap-text); background:var(--fiap-field); border:1px solid var(--fiap-border); border-radius:5px; font-size:12px; }
+      input[type="text"] { height:38px; min-height:38px; padding:9px 10px; line-height:18px; overflow:visible; }
+      #motionScreenMedia { height:46px; min-height:46px; padding:12px 10px; line-height:20px; }
+      button, input[type="button"] { display:inline-block; box-sizing:border-box; width:auto; max-width:100%; min-height:32px; margin-top:8px; padding:7px 12px; color:#fff; background:var(--fiap-accent); border:1px solid var(--fiap-accent); border-radius:5px; font-size:12px; font-weight:bold; cursor:pointer; }
+      button:hover, input[type="button"]:hover { background:#c90e4d; }
+      button:active, input[type="button"]:active { background:#a90c40; }
+      button:focus, input[type="button"]:focus, select:focus, textarea:focus, input[type="text"]:focus { outline:1px solid var(--fiap-accent); outline-offset:1px; }
+      button:disabled, input[type="button"]:disabled { color:#a1a1aa; background:#343439; border-color:#343439; cursor:default; }
+      .uxp-button { display:flex; box-sizing:border-box; align-items:center; justify-content:center; width:auto; max-width:100%; min-height:40px; margin-top:8px; padding:9px 14px; color:#fff; background-color:#ed145b; border:1px solid #ed145b; border-radius:8px; font-size:12px; font-weight:bold; text-align:center; cursor:pointer; }
+      .uxp-button:hover { background-color:#ca104d; }
+      .uxp-button:active { background-color:#aa0e40; }
+      .uxp-button:focus { outline:1px solid #ed145b; outline-offset:1px; }
+      .uxp-button[aria-disabled="true"] { color:#a1a1aa; background-color:#343439; border-color:#343439; cursor:default; pointer-events:none; }
+      .uxp-button.tab-acao-secundaria, .uxp-button#btnAplicarCortes { color:#ed145b; background-color:#1c1c20; border-color:#ed145b; }
+      .uxp-button.tab-acao-secundaria:hover, .uxp-button#btnAplicarCortes:hover { color:#fff; background-color:#39212a; }
+      .uxp-button.fila-toggle, .uxp-button.historico-toggle, .uxp-button.tutorial-toggle, .uxp-button.botao-neutro, .uxp-button.aprendizado-avancado-toggle { min-height:28px; color:#f4f4f5; background-color:#242428; border-color:#55555c; }
+      .uxp-button.tutorial-toggle { justify-content:flex-start; border:0; background-color:transparent; }
+      #btnAplicarCortes { color:var(--fiap-accent); background:var(--fiap-secondary); border-color:var(--fiap-accent); }
+      #btnAplicarCortes:hover { color:#fff; background:#39212a; }
+      .opcao { display:block; margin-top:12px; font-size:13px; line-height:1.4; }
+      .opcao input[type="checkbox"] { width:auto; min-height:auto; margin:0 6px 0 0; vertical-align:middle; }
+      .aviso { margin:5px 0 0; color:var(--fiap-muted); font-size:11px; }
+      #btnModoEconomico { display:none; background:#a85d12; border-color:#a85d12; }
       #btnModoEconomico.visivel { display:block; }
-      #btnCancelarTarefa { display:none; background:#8a3743; }
+      #btnCancelarTarefa { display:none; background:#8a3743; border-color:#8a3743; }
       #btnCancelarTarefa.visivel { display:block; }
-      #btnTentarNovamente { display:none; background:#4c4c4c; }
+      #btnTentarNovamente { display:none; background:#343439; border-color:#50505a; }
       #btnTentarNovamente.visivel { display:block; }
       #audioFollowsCameraOption { display:none; }
       #audioFollowsCameraOption.visivel { display:block; }
-      #statusText { padding:10px; color:#bbb; background:#2a2a2a; border-radius:6px; }
-      .fila-resumo { margin:-3px 0 14px; padding:10px; background:#202020; border:1px solid #3d3d3d; border-radius:8px; }
-      .fila-resumo h2 { margin:0 0 7px; font-size:13px; color:#d7d7d7; }
-      .job-lista { display:grid; gap:8px; }
-      .job-item { padding:10px; background:#202020; border-left:4px solid #666; border-radius:5px; }
-      .job-item.running { border-color:#35bd72; } .job-item.queued { border-color:#ed145b; }
-      .job-item.failed, .job-item.interrupted { border-color:#e18d32; }
-      .job-titulo { display:block; color:#fff; font-size:12px; font-weight:bold; }
-      .job-detalhe { display:block; margin-top:4px; color:#bbb; font-size:11px; line-height:1.35; }
-      .job-acoes { display:flex; gap:6px; margin-top:7px; }
-      .job-acoes button { width:auto; min-height:28px; margin:0; padding:4px 8px; font-size:11px; background:#4c4c4c; }
-      .abas { display:flex; gap:6px; margin:0 0 14px; padding:4px; background:#202020; border:1px solid #3d3d3d; border-radius:9px; }
-      .aba { flex:1; width:auto; min-height:36px; margin:0; padding:7px 5px; color:#c4c4c4; background:transparent; border:0; border-radius:6px; font-size:12px; }
-      .aba:hover { background:#333; }
-      .aba.ativa { color:#fff; background:#ed145b; }
-      .tab-panel[hidden] { display:none; }
-      .tutorial { margin:10px 0 14px; padding:11px 12px; color:#d4d4d4; background:#202020; border-left:3px solid #ed145b; border-radius:4px; font-size:12px; line-height:1.5; }
-      .tutorial strong { display:block; color:#fff; margin-bottom:3px; }
-      .tutorial ol { margin:4px 0 0 18px; padding:0; }
+      #sceneReferenceCompareOption { display:none; }
+      #sceneReferenceCompareOption.visivel { display:block; }
+      #statusText { min-width:0; margin:0; padding:0; color:var(--fiap-muted); font-size:10px; line-height:1.3; overflow-wrap:anywhere; }
+      .app-footer { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:8px; min-height:26px; margin:0 12px; padding:4px 0; border-top:1px solid var(--fiap-border); }
+      .app-footer .versao-painel { flex:0 0 auto; margin:0; }
+      .fila-resumo { display:flex; flex:35 1 0; flex-direction:column; box-sizing:border-box; min-width:164px; min-height:0; margin:12px 14px 12px 4px; padding:12px; overflow:hidden; background:var(--fiap-card); border:1px solid var(--fiap-border); border-radius:8px; }
+      .fila-cabecalho { display:flex; flex:0 0 auto; align-items:center; min-height:30px; }
+      .fila-resumo h2 { flex:1 1 0; min-width:0; margin:0; font-size:13px; color:#ededf0; }
+      .fila-toggle, .historico-toggle { width:auto; min-height:26px; margin:0; padding:3px 7px; color:var(--fiap-text); background:#343439; border:1px solid #50505a; font-size:11px; }
+      .fila-resumo.recolhida { flex:0 0 42px; width:42px; min-width:42px; padding:5px; }
+      .fila-resumo.recolhida h2, .fila-resumo.recolhida .job-lista { display:none; }
+      .fila-resumo.recolhida .fila-toggle { width:30px; padding:3px; }
+      .painel.fila-recolhida { flex:1 1 0; width:0; }
+      .job-lista { display:flex; flex:1 1 0; flex-direction:column; min-height:0; margin-top:7px; padding-right:5px; overflow:hidden; }
+      #activeJobs { display:block; flex:3 1 0; min-height:0; padding-right:4px; overflow-x:hidden; overflow-y:auto; }
+      .historico-cabecalho { flex:0 0 auto; margin:5px 0; border-top:1px solid var(--fiap-border); padding-top:7px; }
+      .historico-lista { display:none; flex:2 1 0; min-height:0; padding-right:4px; overflow-x:hidden; overflow-y:auto; }
+      .historico-lista.expandida { display:block; }
+      .job-item { position:relative; margin:0 0 6px; padding:7px 8px 7px 26px; min-width:0; overflow:hidden; background:#19191d; border:1px solid var(--fiap-border); border-left:3px solid #a0a0a5; border-radius:6px; }
+      .job-item::before { position:absolute; top:8px; left:8px; width:9px; height:9px; border-radius:50%; background:#888; content:""; }
+      .job-item.running { border-left-color:var(--fiap-accent); } .job-item.running::before { background:var(--fiap-accent); }
+      .job-item.queued { border-left-color:#82828a; } .job-item.queued::before { background:#82828a; }
+      .job-item.succeeded { border-left-color:#66bb91; } .job-item.succeeded::before { background:#66bb91; }
+      .job-item.motion-blocked { border-left-color:#ff6b6b; } .job-item.motion-blocked::before { background:#ff6b6b; }
+      .job-item.motion-partial { border-left-color:#ffca70; } .job-item.motion-partial::before { background:#ffca70; }
+      .job-item.interrupted { border-left-color:#e6a15c; } .job-item.interrupted::before { background:#e6a15c; }
+      .job-item.cancelled { border-left-color:#929299; } .job-item.cancelled::before { background:#929299; }
+      .job-item.failed { border-left-color:#ed6666; } .job-item.failed::before { background:#ed6666; }
+      .job-prefixo { display:inline-block; margin:0 0 4px; color:var(--fiap-accent); font-size:10px; font-weight:bold; }
+      .job-titulo { display:block; min-width:0; color:#f4f4f5; font-size:12px; font-weight:bold; overflow-wrap:anywhere; }
+      .job-detalhe { display:block; margin-top:4px; color:#c2c2c8; font-size:11px; line-height:1.35; overflow-wrap:anywhere; }
+      .job-data { display:block; margin-top:3px; color:#929299; font-size:10px; line-height:1.25; }
+      .job-acoes { display:flex; flex-wrap:wrap; margin-top:5px; }
+      .job-acoes .uxp-button { width:100%; min-height:30px; margin:0; padding:5px 8px; font-size:11px; color:#f4f4f5; background:#242428; border-color:#55555c; }
+      .sidebar { flex:0 0 220px; width:220px; min-width:220px; height:100%; box-sizing:border-box; padding:8px 0; overflow-y:auto; overflow-x:hidden; background:var(--fiap-secondary); border-right:1px solid var(--fiap-border); }
+      .sidebar.recolhida { flex:0 0 48px; width:48px; min-width:48px; }
+      .nav-toggle, .nav-item { display:flex; flex:0 0 auto; align-items:center; box-sizing:border-box; width:calc(100% - 16px); min-width:0; min-height:38px; margin:0 auto 4px; padding:7px 8px; text-align:left; color:#b7b7bd; background:var(--fiap-secondary); border:1px solid transparent; border-left:3px solid transparent; border-radius:5px; font-size:12px; font-weight:normal; white-space:nowrap; cursor:pointer; }
+      .nav-toggle { margin-bottom:10px; border-bottom:1px solid var(--fiap-border); border-radius:0; }
+      .nav-toggle:hover, .nav-item:hover { color:var(--fiap-text); background:#2a2a30; }
+      .nav-item.ativa { color:var(--fiap-accent); background:rgba(237,20,91,.13); border-left-color:var(--fiap-accent); font-weight:bold; }
+      .nav-toggle:focus, .nav-item:focus { outline:1px solid var(--fiap-accent); outline-offset:-1px; }
+      .nav-icon { display:flex; flex:0 0 20px; width:20px; min-width:20px; height:20px; min-height:20px; align-items:center; justify-content:center; margin-right:9px; overflow:visible; color:inherit; }
+      .nav-icon img { display:block; flex:0 0 20px; width:20px; min-width:20px; height:20px; min-height:20px; object-fit:contain; opacity:1; visibility:visible; }
+      .sidebar.recolhida .nav-label { display:none; width:0; margin:0; padding:0; }
+      .sidebar.recolhida .nav-toggle, .sidebar.recolhida .nav-item { display:flex; flex:0 0 36px; align-items:center; justify-content:center; box-sizing:border-box; width:40px; min-width:40px; height:36px; min-height:36px; margin:0 auto 4px; padding:0; border:1px solid transparent; }
+      .sidebar.recolhida .nav-toggle { margin-bottom:10px; border-bottom-color:var(--fiap-border); border-radius:0; }
+      .sidebar.recolhida .nav-item.ativa { color:var(--fiap-accent); background:rgba(237,20,91,.13); border-color:rgba(237,20,91,.42); }
+      .sidebar.recolhida .nav-icon { display:flex; flex:0 0 20px; width:20px; min-width:20px; height:20px; min-height:20px; margin:0; align-items:center; justify-content:center; }
+      .sidebar.recolhida .nav-icon img { flex:0 0 20px; width:20px; min-width:20px; height:20px; min-height:20px; }
+      .tab-panel.inativa { display:none; }
+      #videocastEditorialNotes, #learningResult, #learningReview, #feedbackWorkspace { display:none; }
+      @media (max-width:700px) {
+        .workspace-columns { flex-direction:column; overflow-x:hidden; overflow-y:auto; }
+        .painel { flex:1 1 62%; width:auto; height:auto; min-height:120px; padding-right:12px; overflow-y:auto; }
+        .fila-resumo { flex:1 1 38%; width:auto; min-width:0; min-height:96px; max-height:48%; margin:0 12px 12px; }
+        .fila-resumo.recolhida { flex:0 0 38px; width:auto; min-height:38px; max-height:38px; margin:0 12px 12px; }
+      }
+      @media (max-width:480px) {
+        .sidebar { flex:0 0 48px; width:48px; min-width:48px; }
+        .app-shell.menu-expandido .sidebar { position:absolute; z-index:10; top:0; bottom:0; left:0; flex-basis:220px; width:220px; max-width:80%; min-width:200px; height:auto; }
+        .painel { padding:10px 12px 10px 10px; }
+        .cabecalho { margin:0 8px; }
+        .logo { flex-basis:48px; width:48px; margin-right:8px; }
+        h1 { font-size:15px; }
+        .bloco { padding:12px; }
+        .app-footer { margin:0 8px; }
+      }
+      @media (max-height:560px) {
+        .cabecalho { padding-top:2px; padding-bottom:5px; }
+        .logo { max-height:20px; }
+        .app-footer { min-height:22px; padding-top:2px; padding-bottom:2px; }
+      }
+      .tutorial { display:block; margin:10px 0 14px; padding:0; color:#dedee2; background:var(--fiap-secondary); border:1px solid var(--fiap-border); border-left:3px solid var(--fiap-accent); border-radius:6px; font-size:12px; line-height:1.5; }
+      .tutorial-toggle { display:block; width:100%; margin:0; padding:9px 11px; color:#fff; text-align:left; background:transparent; border:0; font-weight:bold; }
+      .tutorial-toggle:hover, .tutorial-toggle:active { background:#29232a; }
+      .tutorial-content { display:none; padding:0 11px 10px; }
+      .tutorial.expandida .tutorial-content { display:block; }
+      .tutorial-item { display:flex; align-items:flex-start; margin:4px 0 0; }
+      .tutorial-numero { flex:0 0 20px; color:var(--fiap-accent); font-weight:bold; }
       .tab-acao-secundaria { background:#4c4c4c; }
-      .aprendizado-fluxo { display:flex; gap:8px; margin:12px 0; }
-      .aprendizado-passo { flex:1; padding:9px; border-radius:7px; background:#202020; color:#cfcfcf; font-size:11px; line-height:1.35; }
+      .aprendizado-fluxo { display:flex; flex-wrap:wrap; margin:12px 0; }
+      .aprendizado-passo { flex:1 1 120px; min-width:0; overflow-wrap:anywhere; padding:9px; border-radius:7px; background:#202020; color:#cfcfcf; font-size:11px; line-height:1.35; }
       .aprendizado-passo b { display:block; margin-bottom:3px; color:#fff; font-size:12px; }
-      .aprendizado-passo span { display:inline-block; width:18px; height:18px; margin-right:4px; border-radius:50%; background:#ed145b; color:#fff; text-align:center; line-height:18px; }
+      .aprendizado-passo span { display:inline-block; width:18px; height:18px; margin-right:4px; border-radius:50%; background:#555; color:#fff; text-align:center; line-height:18px; }
       .aprendizado-sucesso { margin:10px 0; padding:10px; color:#d9f7e5; background:#173b2a; border-left:3px solid #35bd72; border-radius:5px; font-size:12px; line-height:1.45; }
       .aprendizado-revisao { margin-top:12px; padding-top:12px; border-top:1px solid #454545; }
       .aprendizado-pergunta { margin:10px 0; padding:12px; background:#202020; border-radius:7px; white-space:pre-wrap; font-size:13px; line-height:1.5; }
-      .linha-botoes { display:flex; gap:7px; }
-      .linha-botoes button { flex:1; }
+      .linha-botoes { display:flex; flex-wrap:wrap; }
+      .linha-botoes .uxp-button { flex:1 1 110px; margin-right:7px; }
       .botao-perigo { background:#81404a !important; }
       .botao-neutro { background:#4c4c4c !important; }
       .aprendizado-avancado { margin-top:12px; color:#bbb; font-size:12px; }
-      .aprendizado-avancado summary { cursor:pointer; }
       .aprendizado-avancado select, .aprendizado-avancado button { margin-top:8px; }
+      .aprendizado-avancado-toggle { color:#eee; background:var(--fiap-secondary); border-color:#50505a; }
+      .aprendizado-avancado-conteudo { display:none; }
+      .aprendizado-avancado.expandida .aprendizado-avancado-conteudo { display:block; }
       .popup-operacao { position:fixed; z-index:20; inset:0; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(0,0,0,.68); }
       .popup-operacao[hidden] { display:none; }
-      .popup-conteudo { width:min(420px,100%); max-height:80vh; overflow:auto; padding:18px; border:1px solid #656565; border-radius:9px; background:#292929; box-shadow:0 12px 38px rgba(0,0,0,.55); }
+      .popup-conteudo { width:100%; max-width:420px; max-height:80vh; overflow:auto; padding:18px; border:1px solid #656565; border-radius:6px; background:#292929; }
       .popup-conteudo h2 { color:#fff; }
       .popup-conteudo p { margin:8px 0; color:#ddd; }
-      .popup-modelos { padding:10px; border-left:3px solid #ed145b; background:#202020; white-space:pre-wrap; font-size:12px; line-height:1.5; }
+      .popup-modelos { padding:10px; border-left:3px solid #606060; background:#202020; white-space:pre-wrap; font-size:12px; line-height:1.5; }
       #btnFecharResumo { background:#ed145b; }
       /* UXP do Premiere pode manter o estado visual de [hidden] em cache. A classe
          .ativo e as propriedades explícitas formam o modo compatível do overlay. */
       /* Cartao de atividade: acompanha a tarefa, mas nao bloqueia a navegacao
          entre Corte, Abertura, Letterings e Auditoria. */
-      .carregamento { position:fixed; z-index:2147483647; isolation:isolate; top:0; right:0; bottom:0; left:0; display:none; visibility:hidden; align-items:flex-end; justify-content:flex-end; padding:12px; pointer-events:none; background:transparent; }
       /* No UXP, textareas podem ser compostos numa camada nativa acima do HTML
          e ignorar z-index. Durante a tarefa, os dados ja foram enviados. */
-      body.tarefa-em-andamento textarea { visibility:hidden; }
-      .carregamento[hidden] { display:none; }
-      .carregamento.ativo { display:flex !important; visibility:visible !important; opacity:1 !important; }
-      .carregamento-caixa { position:relative; width:calc(100% - 24px); max-width:330px; padding:17px 16px 14px; border:1px solid #663146; border-radius:12px; text-align:center; pointer-events:auto; background:linear-gradient(145deg,#2b2027,#1d1d22 58%,#241722); box-shadow:0 14px 36px rgba(0,0,0,.65); animation:cartao-flutuar 3.4s ease-in-out infinite; transition:width .22s ease, padding .22s ease; }
-      .carregamento-caixa.minimizado { width:168px; min-height:0; padding:10px 30px 10px 12px; text-align:left; animation-duration:2.7s; }
-      .carregamento-caixa.minimizado .timeline-animada, .carregamento-caixa.minimizado #loadingMessage, .carregamento-caixa.minimizado .carregamento-progresso, .carregamento-caixa.minimizado #btnCancelarCarregamento { display:none; }
-      .carregamento-caixa.minimizado .carregamento-selo { margin:0 0 4px; font-size:8px; letter-spacing:1px; }
-      .carregamento-caixa.minimizado h2 { margin:0; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-      .carregamento-selo { display:inline-flex; align-items:center; gap:7px; margin-bottom:16px; color:#ff7ba6; font-size:10px; font-weight:bold; letter-spacing:1.4px; text-transform:uppercase; }
-      .carregamento-selo::before { content:""; width:7px; height:7px; border-radius:50%; background:#ed145b; box-shadow:0 0 0 5px rgba(237,20,91,.14); animation:pulsar 1.7s ease-in-out infinite; }
-      .timeline-animada { position:relative; height:58px; margin:0 3px 12px; overflow:hidden; border:1px solid #493641; border-radius:9px; background:linear-gradient(180deg,#17171b,#232129); }
-      .timeline-grade { position:absolute; inset:0; opacity:.32; background:repeating-linear-gradient(90deg,transparent 0,transparent 39px,rgba(255,255,255,.16) 40px),linear-gradient(180deg,transparent 49%,rgba(255,255,255,.12) 50%,transparent 51%); }
-      .clip { position:absolute; height:16px; border-radius:3px; animation:flutuar 2.8s ease-in-out infinite; }
-      .clip.um { top:15px; left:8%; width:30%; background:#ed145b; }
-      .clip.dois { top:15px; left:42%; width:20%; background:#a273ec; animation-delay:.3s; }
-      .clip.tres { top:15px; left:66%; width:25%; background:#d95b7f; animation-delay:.6s; }
-      .clip.quatro { top:51px; left:14%; width:23%; background:#457ec0; animation-delay:.15s; }
-      .clip.cinco { top:51px; left:41%; width:40%; background:#35a477; animation-delay:.5s; }
-      .playhead { position:absolute; z-index:2; top:7px; bottom:7px; left:8%; width:2px; background:#fff; box-shadow:0 0 12px rgba(255,255,255,.85); animation:percorrer 2.5s ease-in-out infinite; }
-      .playhead::before { content:""; position:absolute; top:-3px; left:-4px; width:10px; height:10px; transform:rotate(45deg); background:#fff; }
-      .ondas { position:absolute; right:12px; bottom:8px; display:flex; align-items:center; gap:3px; height:17px; }
-      .ondas i { display:block; width:3px; height:7px; border-radius:2px; background:#ff83aa; animation:onda .75s ease-in-out infinite alternate; }
-      .ondas i:nth-child(2) { animation-delay:.13s; } .ondas i:nth-child(3) { animation-delay:.28s; } .ondas i:nth-child(4) { animation-delay:.4s; } .ondas i:nth-child(5) { animation-delay:.18s; }
-      .carregamento h2 { margin:0 0 5px; color:#fff; font-size:15px; }
-      .carregamento p { min-height:30px; margin:0; color:#d0c9ce; font-size:12px; line-height:1.4; transition:opacity .2s ease; }
-      .carregamento-progresso { width:100%; height:3px; margin:12px 0 2px; overflow:hidden; border-radius:5px; background:#44333c; }
-      .carregamento-progresso::before { content:""; display:block; width:42%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#ed145b,#b980ff); animation:progresso 1.8s ease-in-out infinite; }
-      #btnCancelarCarregamento { margin-top:11px; color:#ffc5d7; background:#51313d; border-color:#794657; font-size:12px; }
-      #btnMinimizarCarregamento { position:absolute; top:8px; right:8px; width:25px; min-height:25px; margin:0; padding:0; color:#ffd2e1; background:#4b2e39; border-color:#774858; border-radius:50%; font-size:17px; line-height:19px; }
-      @keyframes pulsar { 50% { transform:scale(1.45); opacity:.55; } }
-      @keyframes percorrer { 0%,100% { left:8%; } 50% { left:89%; } }
-      @keyframes flutuar { 50% { transform:translateY(-2px); filter:brightness(1.18); } }
-      @keyframes onda { to { height:17px; } }
-      @keyframes progresso { 0% { transform:translateX(-110%); } 100% { transform:translateX(340%); } }
-      @keyframes cartao-flutuar { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-7px); } }
     </style>
   </head>
   <body>
-    <main class="painel">
+    <div id="appShell" class="app-shell menu-expandido">
+    <aside id="workflowSidebar" class="sidebar" aria-label="Menu de funcionalidades"></aside>
+    <div class="workspace">
       <header class="cabecalho">
         <img class="logo" src="assets/fiap_branco.png" alt="FIAP" />
         <div class="cabecalho-texto">
           <h1>Assistente de Decupagem</h1>
           <p class="subtitulo">Pré-edição e apoio pedagógico por IA</p>
-          <span class="versao-painel">PAINEL v0.2.14</span>
         </div>
       </header>
+      <div id="workspaceColumns" class="workspace-columns fila-expandida">
+      <main class="painel">
       <section class="bloco" data-workflow="cortar">
         <h2>Cortar aula</h2>
         <p>Selecione as fontes e gere a primeira sequência de cortes.</p>
@@ -142,43 +185,68 @@
         <label class="opcao"><input id="editorialReview" type="checkbox" /> Usar revisao por IA</label>
         <p class="aviso">Com revisão por IA, o corte pode enviar áudio temporário e transcrição aos provedores configurados. Sem essa opção, o processamento permanece local.</p>
         <label class="opcao"><input id="economicMode" type="checkbox" /> Modo economico de IA</label>
+        <label for="decupagemPreset">Intensidade da decupagem</label>
+        <select id="decupagemPreset">
+          <option value="suave">Suave</option>
+          <option value="equilibrada" selected>Equilibrada</option>
+          <option value="intensiva">Intensiva</option>
+        </select>
+        <label for="silenceThresholdDbfs">Limite de silêncio (dBFS)</label>
+        <input id="silenceThresholdDbfs" type="number" min="-96" max="0" step="0.1" value="-36">
+        <button id="toggleDecupagemAvancada" type="button" aria-expanded="false">Configura??es avan?adas</button>
+        <div id="decupagemAvancada" hidden>
+          <label>Sil?ncio m?nimo (ms)<input id="silenceMinMs" type="number" min="0" max="5000" value="600"></label>
+          <label>Pausa preservada (ms)<input id="desiredPauseMs" type="number" min="0" max="5000" value="300"></label>
+          <label>Prote??o antes da fala (ms)<input id="protectBeforeMs" type="number" min="0" max="5000" value="120"></label>
+          <label>Prote??o depois da fala (ms)<input id="protectAfterMs" type="number" min="0" max="5000" value="180"></label>
+        </div>
+        <p class="aviso">O limite informado vale para todos os presets. Blocos de 20 ms acima dele ficam protegidos. Voz detectada pode adicionar proteção. As propostas ficam desativadas para sua revisão.</p>
+        <p class="aviso">Voz detectada e palavras reconhecidas adicionam proteção. Trechos silenciosos propostos ficam apenas desativados: confira respirações, pausas pedagógicas e demonstrações antes de decidir pela exclusão.</p>
         <label class="opcao" id="audioFollowsCameraOption"><input id="audioFollowsCamera" type="checkbox" /> Áudio acompanha a câmera</label>
+        <label class="opcao" id="sceneReferenceCompareOption"><input id="sceneReferenceCompare" type="checkbox" /> Comparar direção com referências visuais do PGM (experimental)</label>
+        <div id="videocastEditorialNotes" style="display:none">
+          <label class="opcao" for="editorialNotes">Direção editorial do videocast</label>
+          <textarea id="editorialNotes" maxlength="12000" style="min-height:100px"
+            placeholder="Cole as anotações da edição. Ex.:&#10;Usar segunda opção de começo&#10;10'30 manter: o nome errado foi intencional&#10;20'33 cortar a tomada anterior; a resposta foi refeita por áudio ruim&#10;Usar última opção de final"></textarea>
+          <p class="aviso">As observações vão para a IA. Instruções com tempo e “cortar” ou “manter” também são aplicadas diretamente na pré-edição.</p>
+        </div>
         <p class="aviso">Use somente se quiser análise textual mais rápida. Sem esta opção, o sistema sempre analisa o áudio completo.</p>
         <button id="btnProcessar" type="button">Selecionar fontes e processar</button>
         <button id="btnTentarNovamente" type="button" title="Repete o processamento com os mesmos caminhos e opções da última tentativa.">Tentar novamente</button>
         <button id="btnAplicarCortes" type="button">Excluir mídias desativadas e fechar lacunas</button>
-        <p class="aviso">Usa sempre a sequência ativa. Remove clipes desativados com exclusão de ondulação; use Ctrl+Z no Premiere para desfazer.</p>
-      </section>
-      <section class="fila-resumo" id="centralTarefas">
-        <h2>Fila de tarefas</h2>
-        <div id="jobList" class="job-lista">Carregando fila...</div>
+        <p class="aviso">Os clipes dos trechos sugeridos aparecem desativados, sem alterar a duracao da sequencia. Revise e decida quais deseja aplicar; a operacao do botao de exclusao e opcional e pode ser desfeita com Ctrl+Z.</p>
       </section>
       <section class="bloco" data-workflow="abertura">
         <h2>Abertura de videocast</h2>
         <p>Cria uma abertura de 30 a 40 segundos com 4 a 7 frases de impacto do convidado, conectadas por um caminho editorial e sem repetir takes.</p>
         <label class="opcao" for="openingQuestions">Perguntas dos blocos (recomendado)</label>
-        <textarea id="openingQuestions" maxlength="6000" style="width:100%;min-height:90px"
+        <textarea id="openingQuestions" maxlength="6000" style="min-height:90px"
           placeholder="Cole as perguntas ou tópicos de cada bloco. Elas orientam a narrativa, mas nunca entram como falas da abertura."></textarea>
         <p class="aviso">As perguntas são um mapa do episódio. A IA prioriza respostas, reflexões e frases memoráveis do convidado; a transcrição continua local e apenas o texto é enviado aos provedores configurados.</p>
         <button id="btnAbertura" type="button">Selecionar render e criar abertura</button>
       </section>
       <section class="bloco" data-workflow="letterings">
         <h2>Indicar letterings</h2>
-        <p>Textos de até 4 palavras, selecionados pelo contexto da aula. Siglas recebem indicação a cada menção.</p>
-        <label class="opcao" for="letteringContext">Contexto, glossário e indicações de lettering (opcional)</label>
-        <textarea id="letteringContext" maxlength="12000" style="width:100%;min-height:90px"
+        <p>Identifique termos, siglas e conceitos importantes da aula.</p>
+        <label class="opcao" for="letteringContext">Contexto e glossário (opcional)</label>
+        <textarea id="letteringContext" maxlength="12000" style="min-height:90px"
           placeholder="Tema e glossário. Você também pode colar uma lista:&#10;- Change Owner&#10;- Change Mode&#10;- Usuário root/Superusuário/SUDO"></textarea>
-        <p class="aviso">Selecione um render completo da sequência final, desde o início e sem alterar os tempos. Você pode continuar editando outras sequências: os marcadores serão inseridos nesta sequência ao final. A análise usa a fala editada; slides e textos já na imagem precisam de conferência visual.</p>
-        <p>Indique a sequência revisada pelo humano para encontrar os pontos que precisam de texto.</p>
         <button id="btnLettering" data-task="lettering" type="button">Selecionar sequência e indicar letterings</button>
       </section>
       <section class="bloco" data-workflow="motion">
         <h2>Briefing para Motion</h2>
-        <p>Gera timecodes exatos da tela pelo XML final e cruza a fala temporal com o PDF dos slides, sem enviar arquivos para API.</p>
-        <label class="opcao" for="motionScreenMedia">Parte do nome da mídia de tela no XML</label>
-        <input id="motionScreenMedia" type="text" maxlength="200" placeholder="Ex.: TELA_CAP02 ou captura_tela" style="width:100%" />
-        <p class="aviso">Você selecionará: XML final, transcrição JSON/SRT/VTT e PDF dos slides. O resultado marca como REVISAR quando a fala não comprova o slide ou item.</p>
+        <p>Relaciona a sequência final, evidências do MP4, fala e páginas candidatas. Processamento local, sem envio de materiais.</p>
+        <label class="opcao"><input id="motionEnhanced" type="checkbox" checked /> Usar integração aprimorada (desmarque para o legado)</label>
+        <label class="opcao"><input id="motionConfirmExport" type="checkbox" /> Confirmo que o MP4 selecionado é a exportação completa deste XML, sem alterações posteriores.</label>
+        <label class="opcao"><input id="motionConfirmTranscript" type="checkbox" /> A transcrição externa selecionada corresponde ao MP4 final e seus tempos iniciam em zero.</label>
+        <label class="opcao"><input id="motionConfirmTranscriptSequence" type="checkbox" /> Declaro que a transcrição foi exportada desta mesma versão do XML e seus tempos começam no início da sequência.</label>
+        <div id="motionLegacyMediaFields">
+          <label class="opcao" for="motionScreenMedia">Parte do nome da mídia de tela no XML</label>
+          <input id="motionScreenMedia" type="text" maxlength="200" placeholder="Ex.: TELA_CAP02 ou captura_tela" />
+        </div>
+        <p class="aviso">Selecione XML e MP4 finais. Transcrição JSON/SRT/VTT opcional: cancele a seleção para procurar um cache compatível. O PDF/PPTX de slides é opcional. Sem proveniência ou confirmação, a fala não será alinhada. O nome da mídia de tela é usado somente no legado, que exige transcrição. REVISAR indica conferência necessária antes de produzir.</p>
         <button id="btnMotionBriefing" data-task="motion" type="button">Gerar briefing e timecodes para Motion</button>
+        <div id="motionResult" aria-live="polite" style="max-height:420px; overflow-y:auto; overflow-x:hidden; min-width:0; white-space:pre-wrap; word-wrap:break-word"></div>
       </section>
       <section class="bloco" data-workflow="aprender">
         <h2>Ensinar com esta edição</h2>
@@ -191,16 +259,10 @@
           <option value="videocast">Videocast — cortes e direção de câmeras</option>
         </select>
         <p id="learningContextHint" class="aviso">Este registro ensinará decisões de montagem didática. Não será usado para escolhas de câmera de videocast.</p>
-        <label class="opcao" for="learningDatasetRole">Uso deste registro</label>
-        <select id="learningDatasetRole" aria-label="Uso deste registro">
-          <option value="reference">Enviar para aprendizado compartilhado</option>
-          <option value="benchmark">Reservar para avaliação — não enviar à nuvem</option>
-        </select>
-        <p class="aviso">Um benchmark fica somente neste computador e serve para avaliar propostas futuras. Não use como benchmark uma edição já enviada para aprendizado.</p>
         <div class="aprendizado-fluxo" aria-label="Como funciona">
           <div class="aprendizado-passo"><b><span>1</span>Originais da IA</b>Selecione todos os XMLs da IA; cancele ao terminar.</div>
           <div class="aprendizado-passo"><b><span>2</span>XML atual</b>Em seguida, selecione o XML exportado da sua sequência final.</div>
-          <div class="aprendizado-passo"><b><span>3</span>Confirme</b>Diga por que você mudou.</div>
+          <div class="aprendizado-passo"><b><span>3</span>Registrar</b>O resultado é salvo e enviado automaticamente quando houver conexão.</div>
         </div>
         <button id="btnAprender" type="button">Comparar minha edição com a IA</button>
         <p class="aviso">Primeiro selecione todos os XMLs originais da IA e cancele. Depois selecione um único XML exportado da sequência final. Nenhum vídeo ou áudio é copiado.</p>
@@ -215,13 +277,13 @@
           <label><input type="checkbox" value="cortes_desnecessarios"> Cortes desnecessarios</label>
           <label><input type="checkbox" value="pausas_naturais_removidas"> Pausas naturais removidas</label>
           <label><input type="checkbox" value="outros"> Outros</label>
-          <textarea id="generalFeedbackNote" maxlength="500" placeholder="Observacao opcional; permanece local" style="width:100%;min-height:56px"></textarea>
+          <textarea id="generalFeedbackNote" maxlength="500" placeholder="Observacao opcional; permanece local" style="min-height:56px"></textarea>
         </fieldset>
-        <p id="learningResult" class="aprendizado-sucesso" hidden></p>
+        <p id="learningResult" class="aprendizado-sucesso" style="display:none"></p>
 
-        <div class="aprendizado-revisao">
+        <div class="aprendizado-revisao" style="display:none">
           <button id="btnBanco" class="tab-acao-secundaria" type="button">Ver correções para confirmar</button>
-          <div id="learningReview" hidden>
+          <div id="learningReview" style="display:none">
             <p id="bankSummary" class="aviso"></p>
             <label class="opcao" for="feedbackRecord">Escolha uma edição salva</label>
             <select id="feedbackRecord" aria-label="Edição registrada"><option value="">Escolha uma edição</option></select>
@@ -229,7 +291,7 @@
           </div>
         </div>
 
-        <div id="feedbackWorkspace" hidden>
+        <div id="feedbackWorkspace" style="display:none">
           <p id="feedbackDetails" class="aviso"></p>
           <p id="exampleText" class="aprendizado-pergunta"></p>
           <div class="linha-botoes">
@@ -253,9 +315,10 @@
             <button id="btnExcludeExample" class="botao-perigo" type="button">Não usar esta correção</button>
             <button id="btnPendingExample" class="botao-neutro" type="button">Decidir depois</button>
           </div>
-          <details class="aprendizado-avancado">
-            <summary>Mais opções</summary>
-            <textarea id="feedbackNote" maxlength="2000" placeholder="Observação opcional sobre esta correção" style="width:100%;min-height:64px;margin-top:10px"></textarea>
+          <div class="aprendizado-avancado" id="learningAdvanced">
+            <button id="btnLearningAdvanced" class="aprendizado-avancado-toggle" type="button" aria-expanded="false" aria-controls="learningAdvancedContent">Mais opções</button>
+            <div id="learningAdvancedContent" class="aprendizado-avancado-conteudo">
+            <textarea id="feedbackNote" maxlength="2000" placeholder="Observação opcional sobre esta correção" style="min-height:64px;margin-top:10px"></textarea>
             <select id="feedbackRole" aria-label="Uso desta edição">
               <option value="reference">Usar como referência futura</option>
               <option value="benchmark">Reservar para avaliação</option>
@@ -264,7 +327,8 @@
             <button id="btnSaveRole" class="tab-acao-secundaria" type="button">Salvar esta opção</button>
             <button id="btnEvaluate" class="tab-acao-secundaria" type="button">Comparar outro XML com esta edição</button>
             <p id="evaluationResult" style="white-space:pre-wrap"></p>
-          </details>
+            </div>
+          </div>
         </div>
       </section>
       <section class="bloco" data-workflow="auditar">
@@ -279,25 +343,35 @@
         <button id="btnAuditar" data-task="audit" type="button">Auditar sequência final</button>
         <p class="aviso">O XML desta sequência é exportado para leitura; você pode continuar editando outra enquanto a auditoria roda. Os marcadores voltarão para esta sequência, sem alterar mídia, corte ou efeito. Jump cuts sem mudança de escala aparecem em vermelho.</p>
       </section>
-      <p id="statusText">Aguardando...</p>
+      <section class="bloco" data-workflow="audio">
+        <h2>Nivelamento de Áudio</h2>
+        <p>Selecione o áudio de diálogo para gerar um novo WAV sem substituir o original.</p>
+        <label class="opcao" for="audioMode">Operação</label>
+        <select id="audioMode">
+          <option value="adaptive">Nivelamento adaptativo + loudness (recomendado)</option>
+          <option value="normalize">Somente normalização de loudness</option>
+          <option value="analyze">Somente analisar</option>
+        </select>
+        <button id="btnAudioLeveling" type="button">Selecionar e processar áudio</button>
+        <pre id="audioLevelingResult" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite"></pre>
+        <p class="aviso">O WAV tratado é gerado na mesma pasta do arquivo selecionado. A importação no projeto é opcional. Posicione-o manualmente na timeline, no timecode correto, e silencie/desative o diálogo original para evitar reprodução dupla. Confira canais, cortes e sincronismo; use Ctrl+Z no Premiere para desfazer uma aplicação manual.</p>
+      </section>
       <button id="btnCancelarTarefa" type="button">Cancelar tarefa atual</button>
       <button id="btnModoEconomico" type="button">Processar esta aula no modo economico</button>
     </main>
-    <div id="loadingOverlay" class="carregamento" role="status" aria-live="polite" aria-labelledby="loadingTitle" hidden>
-      <div class="carregamento-caixa">
-        <button id="btnMinimizarCarregamento" type="button" title="Minimizar atividade" aria-label="Minimizar atividade">−</button>
-        <span class="carregamento-selo">Assistente de Decupagem</span>
-        <div class="timeline-animada" aria-hidden="true">
-          <div class="timeline-grade"></div><div class="clip um"></div><div class="clip dois"></div><div class="clip tres"></div><div class="clip quatro"></div><div class="clip cinco"></div><div class="playhead"></div>
-          <div class="ondas"><i></i><i></i><i></i><i></i><i></i></div>
+      <section class="fila-resumo" id="centralTarefas" aria-label="Fila de tarefas">
+          <div class="fila-cabecalho"><h2 id="tituloFila">Fila de Corte</h2><button id="btnAlternarFila" class="fila-toggle" type="button" aria-label="Recolher fila" title="Recolher fila">&#8250;</button></div>
+        <div id="jobList" class="job-lista" aria-live="polite">
+          <div id="activeJobs">Carregando fila...</div>
+          <div class="historico-cabecalho"><button id="btnAlternarHistorico" class="historico-toggle" type="button" aria-expanded="true" aria-controls="historyJobs">Histórico (0) ▾</button></div>
+          <div id="historyJobs" class="historico-lista expandida" aria-hidden="false"></div>
         </div>
-        <h2 id="loadingTitle">Preparando sua edição</h2>
-        <p id="loadingMessage">Organizando os materiais para começar.</p>
-        <div class="carregamento-progresso" aria-hidden="true"></div>
-        <button id="btnCancelarCarregamento" type="button">Cancelar esta tarefa</button>
+      </section>
       </div>
+      <footer class="app-footer"><p id="statusText">Aguardando...</p><span class="versao-painel">PAINEL v0.2.16</span></footer>
     </div>
-    <div id="operationPopup" class="popup-operacao" role="dialog" aria-modal="true" aria-labelledby="operationPopupTitle" hidden>
+    </div>
+    <div id="operationPopup" class="popup-operacao" role="dialog" aria-modal="true" aria-labelledby="operationPopupTitle" style="display:none">
       <div class="popup-conteudo">
         <h2 id="operationPopupTitle">Operação concluída</h2>
         <p id="operationPopupMessage"></p>

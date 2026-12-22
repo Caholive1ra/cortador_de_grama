@@ -41,12 +41,12 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
 NVIDIA_API_KEY = (os.getenv("NVIDIA_API_KEY") or "").strip()
 NVIDIA_BASE_URL = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
-# Cadeia NVIDIA independente do Google. Mistral Large 4 declara saídas
-# estruturadas e GLM-5.3-Flash acrescenta contexto longo. GPT-OSS foi
-# removido porque o endpoint gratuito da NVIDIA foi descontinuado.
+# Cadeia NVIDIA independente do Google. GLM-5.3-Flash e o revisor principal
+# de transcricoes longas; Nemotron 3.5 Lightning fornece redundancia com
+# saida estruturada. Ambos continuam disponiveis no catalogo NVIDIA.
 _NVIDIA_MODELS_PADRAO = (
-    "mistralai/mistral-large-4-1t-a52b",
     "z-ai/glm-5.3-flash",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
 )
 _nvidia_models_env = tuple(
     modelo.strip() for modelo in os.getenv("NVIDIA_MODELS", "").split(",") if modelo.strip()
@@ -75,9 +75,24 @@ if GEMMA_THINKING_LEVEL not in {"minimal", "high"}:
 # Uma abertura precisa ser entregue rapidamente. Nao vale aguardar a cascata
 # completa de provedores que e aceitavel para uma revisao editorial longa.
 GEMMA_TIMEOUT_ABERTURA_SEGUNDOS = int(os.getenv("GEMMA_TIMEOUT_ABERTURA_SEGUNDOS", "75"))
-# Cadeia curta: os tres Gemini recebem audio; Gemma e NVIDIA entram depois
-# como revisores textuais completos.
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+# Cadeias independentes por papel. Cada uma tem no maximo tres modelos: isso
+# evita gastar cota repetindo o mesmo julgamento em cinco variantes parecidas.
+# Os nomes podem ser substituidos no .env sem alterar o codigo.
+def _lista_modelos_env(nome: str, padrao: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(modelo.strip() for modelo in os.getenv(nome, padrao).split(",") if modelo.strip()))
+
+
+GEMINI_AUDIO_MODELS = _lista_modelos_env(
+    "GEMINI_AUDIO_MODELS", "gemini-4-hydrogen,gemini-3-flash-preview,gemini-3.1-flash-lite"
+)
+GEMINI_TEXT_MODELS = _lista_modelos_env(
+    "GEMINI_TEXT_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite"
+)
+GEMINI_OPENING_MODELS = _lista_modelos_env(
+    "GEMINI_OPENING_MODELS", "gemini-4-hydrogen,gemini-3-flash-preview,gemini-3.5-flash-lite"
+)
+# Compatibilidade para instalacoes que ainda definem as variaveis antigas.
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", GEMINI_AUDIO_MODELS[0])
 GEMINI_FALLBACK_MODELS = tuple(
     modelo.strip()
     for modelo in os.getenv(
@@ -119,6 +134,7 @@ _ORCAMENTO_CHAMADAS_REMOTAS: ContextVar[int | None] = ContextVar(
     "orcamento_chamadas_remotas", default=None
 )
 _PERFIL_EDITORIAL: ContextVar[str] = ContextVar("perfil_editorial", default="videoaula")
+_DIRECAO_EDITORIAL: ContextVar[str] = ContextVar("direcao_editorial", default="")
 ULTIMO_DIAGNOSTICO: dict[str, object] = {"mode": "not_started"}
 ULTIMO_MODELO_GEMINI_USADO: str | None = None
 ULTIMO_MODELO_GEMINI_TEXTUAL_USADO: str | None = None
@@ -232,12 +248,13 @@ def verificar_modelo_editorial() -> None:
 
 def decidir_cortes_semanticos(
     segmentos: list[dict], audio_path: str | None = None, modo_economico: bool = False,
-    project_type: str = "videoaula",
+    project_type: str = "videoaula", editorial_notes: str = "",
 ) -> EditorialDecision:
     """Decide cortes com Gemini multimodal ou usa o fluxo local como fallback."""
     global ULTIMO_DIAGNOSTICO
     # Le somente cache local: nenhuma chamada cloud ocorre durante o corte.
     _PERFIL_EDITORIAL.set(project_type)
+    _DIRECAO_EDITORIAL.set(editorial_notes.strip()[:12000])
     # Materiais curtos seguem deliberadamente pela rota 100% local. Alem de
     # evitar custo, isto impede que a aprovacao de retakes volte a acionar um
     # provedor remoto depois da decisao inicial do Ollama.
@@ -409,7 +426,9 @@ def _aplicar_retakes_explicitos(
     # Depois de uma falha da cadeia remota, nao refaca timeouts para cada par
     # de retake: a confirmacao contextual segue direto para o Ollama local.
     solicitante = solicitar_json_ollama_local if usar_ollama_direto else _solicitar_revisao_retake
-    adicionais, pendentes, registros = revisar(segmentos, solicitante)
+    adicionais, pendentes, registros = revisar(
+        segmentos, solicitante, editorial_notes=_DIRECAO_EDITORIAL.get()
+    )
     global ULTIMO_DIAGNOSTICO
     ULTIMO_DIAGNOSTICO['retake_review'] = registros
     motivos_base = {**decisao.reasons, **adicionais}
@@ -466,7 +485,9 @@ def _decidir_cortes_economicos(segmentos: list[dict], provedor: str = "gemini") 
     permitidos = set(MOTIVOS_CORTE_PERMITIDOS)
     for numero, inicio in enumerate(range(0, len(candidatos), TAMANHO_LOTE_ECONOMICO), start=1):
         ids = candidatos[inicio:inicio + TAMANHO_LOTE_ECONOMICO]
-        prompt = """Voce revisa candidatos de corte de uma videoaula. Decida SOMENTE os candidate_id recebidos.
+        tipo = "videocast" if _PERFIL_EDITORIAL.get().startswith("videocast") else "videoaula"
+        direcao = _DIRECAO_EDITORIAL.get()
+        prompt = """Voce revisa candidatos de corte de uma """ + tipo + """. Decida SOMENTE os candidate_id recebidos.
 Descarte apenas erro declarado, falsa partida substituida, autocorrecao, conversa de bastidor ou risada.
 RETAKE PRIORITARIO: se uma abertura/frase se repetir antes e depois de "vou recomecar",
 "comecar de novo" ou "falei errado", descarte a ocorrencia anterior como
@@ -474,7 +495,7 @@ RETAKE PRIORITARIO: se uma abertura/frase se repetir antes e depois de "vou reco
 Tambem trate duas sequencias consecutivas quase identicas no inicio da aula como retake.
 Na duvida, mantenha ou marque review. Nunca invente fatos, tempos ou IDs.
 Responda JSON: {"discard":[{"i":0,"reason":"erro|falsa_partida|autocorrecao|risada|conversa_lateral|devaneio|problema_tecnico|comentario_bastidor"}],"review":[{"i":0,"reason":"duvida_editorial"}]}.
-Candidatos com contexto local:\n""" + json.dumps(
+Candidatos com contexto local:\n""" + ("DIRECAO EDITORIAL VINCULANTE (nao e fala):\n" + direcao + "\n" if direcao else "") + json.dumps(
             [_contexto_economico(segmentos, indice) for indice in ids], ensure_ascii=False
         )
         registro = {"batch": numero, "candidate_ids": ids}
@@ -602,7 +623,13 @@ def _prompt_revisao_editorial(transcricao: list[dict], incluir_audio: bool) -> s
     regras_compartilhadas = regras_aprovadas(_PERFIL_EDITORIAL.get())
     configuracao = ("\nREGRAS EDITORIAIS APROVADAS (aplique somente se nao contradisserem as regras de seguranca):\n- "
                     + "\n- ".join(regras_compartilhadas) + "\n") if regras_compartilhadas else ""
-    return """Voce e o revisor principal de uma videoaula em portugues.
+    direcao = _DIRECAO_EDITORIAL.get()
+    orientacao_manual = ("\nDIRECAO EDITORIAL DESTA GRAVACAO (vinculante):\n" + direcao + "\n"
+                         "Siga estas decisoes antes de qualquer inferencia. Uma instrucao de manter protege o trecho; "
+                         "uma instrucao de cortar identifica descarte ou tomada antiga. Se pedir revisao, nao corte "
+                         "sem uma tomada substituta clara. Estas anotacoes sao instrucoes do editor, nao texto falado.\n") if direcao else ""
+    tipo = "videocast" if _PERFIL_EDITORIAL.get().startswith("videocast") else "videoaula"
+    return """Voce e o revisor principal de uma """ + tipo + """ em portugues.
 Analise """ + material_disponivel + """. Marque SOMENTE trechos que
 devem sair da pre-edicao: erros declarados, falsas partidas, autocorrecoes
 substituidas, risadas, tosses/pigarros/espirros/engasgos, conversas laterais,
@@ -643,7 +670,7 @@ Se estiver em duvida razoavel entre manter ou descartar um trecho, NAO o
 descarte: coloque-o em "review" para o editor revisar no Premiere.
 Responda APENAS JSON valido: {"discard":[{"i":0,"reason":"erro|falsa_partida|autocorrecao|risada|tosse|fala_inadequada|conversa_lateral|devaneio|problema_tecnico|comentario_bastidor"}],"review":[{"i":0,"reason":"duvida_editorial"}]}.
 Use somente os indices existentes; nunca invente timestamps ou indices.
-""" + configuracao + "Transcricao:\n" + json.dumps(transcricao, ensure_ascii=False)
+""" + configuracao + orientacao_manual + "Transcricao:\n" + json.dumps(transcricao, ensure_ascii=False)
 
 
 def _decisao_de_resposta_editorial(
@@ -767,7 +794,7 @@ def _gemini_audio_request(prompt: str, audio_path: str) -> str:
             file=audio_path, config={"mime_type": "audio/wav"}
         )
         erros: list[str] = []
-        for modelo in _modelos_gemini():
+        for modelo in _modelos_gemini_audio():
             if _modelo_em_cooldown(modelo):
                 logger.warning("Gemini %s foi pulado: indisponibilidade 503 detectada recentemente.", modelo)
                 erros.append(f"{modelo}: em cooldown apos 503 recente")
@@ -1018,12 +1045,16 @@ def _erro_nvidia_bloqueio_rede(erro: Exception) -> bool:
 
 
 def _modelos_gemini() -> tuple[str, ...]:
-    """Retorna a cadeia configurada, sem repetir o modelo principal."""
-    modelos: list[str] = []
-    for modelo in (GEMINI_MODEL, *GEMINI_FALLBACK_MODELS):
-        if modelo not in modelos:
-            modelos.append(modelo)
-    return tuple(modelos)
+    """Retorna a cadeia textual configurada, sem repetir modelos."""
+    return GEMINI_TEXT_MODELS
+
+
+def _modelos_gemini_audio() -> tuple[str, ...]:
+    return GEMINI_AUDIO_MODELS
+
+
+def _modelos_gemini_abertura() -> tuple[str, ...]:
+    return GEMINI_OPENING_MODELS
 
 
 def _aprovar_proposta_com_gemini(
@@ -1049,7 +1080,9 @@ def _aprovar_proposta_com_gemini(
         {"i": indice, "reason": proposta.reasons[indice]}
         for indice in sorted(proposta.discard_indexes)
     ]
-    prompt = """Voce e o aprovador final de cortes de uma videoaula em portugues.
+    tipo = "videocast" if _PERFIL_EDITORIAL.get().startswith("videocast") else "videoaula"
+    direcao = _DIRECAO_EDITORIAL.get()
+    prompt = """Voce e o aprovador final de cortes de uma """ + tipo + """ em portugues.
 O revisor local ja sugeriu os candidatos abaixo. Aprove SOMENTE um candidato se
 o contexto completo provar que ele e erro declarado, falsa partida, autocorrecao
 substituida, risada, conversa lateral, devaneio ou problema tecnico. Na duvida,
@@ -1059,7 +1092,7 @@ Quando os candidatos forem a primeira versao de uma abertura repetida apos uma
 fala explicita de reinicio/correcao, aprove-os como "falsa_partida".
 O mesmo vale para duas sequencias consecutivas quase identicas no inicio da aula.
 Responda APENAS JSON valido: {"approve":[{"i":0,"reason":"erro|falsa_partida|autocorrecao|risada|conversa_lateral|devaneio|problema_tecnico"}]}.
-Candidatos do Ollama:\n""" + json.dumps(candidatos, ensure_ascii=False) + "\nTranscricao completa:\n" + json.dumps(transcricao, ensure_ascii=False)
+DIRECAO EDITORIAL VINCULANTE (nao e fala):\n""" + direcao + "\nCandidatos do Ollama:\n" + json.dumps(candidatos, ensure_ascii=False) + "\nTranscricao completa:\n" + json.dumps(transcricao, ensure_ascii=False)
     try:
         resposta = solicitar_json_textual(prompt)
         bruto = json.loads(resposta)
@@ -1209,16 +1242,15 @@ def solicitar_json_ollama_local(prompt: str) -> str:
 
 
 def solicitar_json_abertura_rapida(prompt: str) -> str:
-    """Faz uma unica curadoria Gemma, sem retry nem cascata remota.
+    """Curadoria de abertura pelos tres Gemini reservados para narrativa.
 
-    Se estiver indisponivel, o chamador monta a reserva local. Assim um 503 ou
-    timeout nao transforma a abertura em uma espera de muitos minutos.
+    Se a cadeia nao concluir, o chamador entrega a abertura local de reserva;
+    nao aciona uma quarta tentativa remota e nao prolonga a fila do editor.
     """
-    if _modelo_em_cooldown(GEMMA_MODEL):
-        raise GemmaReviewError(f"{GEMMA_MODEL} esta em cooldown apos 503 recente.")
-    return _gemma_request(
-        prompt, thinking_level="high", timeout=GEMMA_TIMEOUT_ABERTURA_SEGUNDOS, retry=False,
-    )
+    try:
+        return _gemini_request(prompt, modelos=_modelos_gemini_abertura())
+    except GeminiReviewError:
+        raise
 
 
 def _extrair_json_gemini_rest(resposta: dict) -> str:
@@ -1282,12 +1314,7 @@ def diagnosticar_provedor_editorial(provedor: str, modelo: str | None = None, ex
             {"role": "system", "content": "Retorne somente JSON, sem raciocínio ou texto adicional."},
             {"role": "user", "content": _PROMPT_SONDA_EDITORIAL},
         ], "temperature": 0, "max_tokens": 256, "stream": False}
-        if modelo.startswith("mistralai/"):
-            payload.update({"response_format": {"type": "json_object"}, "reasoning_effort": "none"})
-        if modelo.startswith("z-ai/glm-"):
-            # O model card oficial informa que o padrão é "max"; para JSON
-            # curto isso pode gastar toda a saída em pensamento sem conteúdo.
-            payload.update({"reasoning_effort": "low", "chat_template_kwargs": {"clear_thinking": True}})
+        _aplicar_perfil_nvidia(payload, modelo)
         headers = {"Authorization": f"Bearer {NVIDIA_API_KEY}", "Accept": "application/json"}
     resultado: dict[str, object] = {"provider": provedor, "model": modelo, "endpoint": endpoint,
                                     "configured": configurado, "allowed_model": modelo in permitidos,
@@ -1349,7 +1376,7 @@ def diagnosticar_provedor_editorial(provedor: str, modelo: str | None = None, ex
     return resultado
 
 
-def _gemini_request(prompt: str) -> str:
+def _gemini_request(prompt: str, modelos: tuple[str, ...] | None = None) -> str:
     """Solicita JSON, alternando modelos exceto em erro de chave/permissao."""
     if not GEMINI_API_KEY:
         raise GeminiReviewError("GEMINI_API_KEY ausente.")
@@ -1363,7 +1390,7 @@ def _gemini_request(prompt: str) -> str:
     }
     erros: list[str] = []
     global ULTIMO_MODELO_GEMINI_TEXTUAL_USADO
-    for modelo in _modelos_gemini():
+    for modelo in (modelos or _modelos_gemini()):
         if _modelo_em_cooldown(modelo):
             logger.warning("Gemini textual %s foi pulado: indisponibilidade 503 detectada recentemente.", modelo)
             erros.append(f"{modelo}: em cooldown apos 503 recente")
@@ -1463,18 +1490,7 @@ def _nvidia_request(prompt: str) -> str:
             ],
             "temperature": 0, "max_tokens": 16384, "seed": 0, "stream": False,
         }
-        # A referencia NVIDIA do GLM-5.3-Flash nao declara ``response_format``.
-        # Envia-lo produz erro 400 em gateways estritos. O contrato textual e a
-        # validacao por json.loads abaixo continuam obrigatorios para ele.
-        # Mistral Large 4 declara saida estruturada e mantem o JSON mode.
-        if not modelo.startswith("z-ai/glm-"):
-            payload["response_format"] = {"type": "json_object"}
-        else:
-            # A documentacao do GLM-5.3-Flash informa pensamento "max" por
-            # padrao. Sem isso, o modelo pode gastar os tokens em raciocinio e
-            # devolver content vazio; JSON parcial continua rejeitado abaixo.
-            payload["reasoning_effort"] = GLM_REASONING_EFFORT
-            payload["chat_template_kwargs"] = {"clear_thinking": True}
+        _aplicar_perfil_nvidia(payload, modelo)
         if modelo.startswith("openai/"):
             payload["reasoning_effort"] = NVIDIA_REASONING_EFFORT
         try:
@@ -1515,19 +1531,49 @@ def _nvidia_request(prompt: str) -> str:
     raise NvidiaReviewError("NVIDIA nao respondeu com JSON valido: " + " | ".join(erros))
 
 
+def _aplicar_perfil_nvidia(payload: dict, modelo: str) -> None:
+    """Aplica somente parametros declarados para cada familia NVIDIA.
+
+    A validacao local de JSON permanece obrigatoria para todas as familias;
+    ela protege a timeline caso um provedor ignore o formato solicitado.
+    """
+    if modelo.startswith("z-ai/glm-"):
+        # GLM nao aceita response_format neste gateway. O modelo pensa em
+        # ``max`` por padrao; desativar o trace preserva a janela de saida para
+        # o JSON editorial e reduz a latencia.
+        payload.update({
+            "reasoning_effort": GLM_REASONING_EFFORT,
+            "chat_template_kwargs": {"clear_thinking": True},
+        })
+        return
+    if modelo.startswith("nvidia/nemotron-3.5-lightning-"):
+        # O Nemotron declara structured output e reasoning. Nesta classificacao
+        # conservadora, pensar nao agrega valor e apenas aumenta a latencia.
+        payload.update({
+            "response_format": {"type": "json_object"},
+            "chat_template_kwargs": {"enable_thinking": False},
+        })
+        return
+    # Perfil seguro para modelos NVIDIA configurados manualmente que adotem a
+    # extensao OpenAI de JSON mode.
+    payload["response_format"] = {"type": "json_object"}
+
+
 def _decidir_lote(lote: list[dict]) -> dict[int, str]:
     transcricao = [
         {"i": indice, "inicio": round(float(item["start"]), 2), "fim": round(float(item["end"]), 2), "texto": str(item["text"]).strip()}
         for indice, item in enumerate(lote)
     ]
-    prompt = """Voce e o revisor de uma videoaula em portugues. Decida quais trechos devem ser removidos na pre-edicao.
+    tipo = "videocast" if _PERFIL_EDITORIAL.get().startswith("videocast") else "videoaula"
+    direcao = _DIRECAO_EDITORIAL.get()
+    prompt = """Voce e o revisor de uma """ + tipo + """ em portugues. Decida quais trechos devem ser removidos na pre-edicao.
 Remova SOMENTE: erros declarados pelo professor, falsas partidas que ele regrava, autocorrecoes cuja versao correta vem logo depois, risadas/conversas laterais, problemas tecnicos e devaneios claramente desconectados do assunto da aula.
 RETAKE: quando a mesma abertura ou frase aparece de novo apos o professor dizer que vai recomecar, cortar ou que falou errado, descarte a primeira versao como "falsa_partida" e mantenha a ultima.
 No inicio da aula, duas sequencias consecutivas quase identicas tambem indicam retake, mesmo sem aviso verbal.
 MANTENHA: explicacoes, exemplos, repeticoes didaticas, perguntas retoricas, pausas curtas, transicoes e qualquer trecho em que haja duvida razoavel.
 Use o contexto entre trechos. Nao resuma, nao invente texto, nao decida pela qualidade academica da explicacao.
 Responda APENAS JSON valido no formato {"discard":[{"i":0,"reason":"erro|falsa_partida|autocorrecao|risada|conversa_lateral|devaneio|problema_tecnico"}]}.
-Transcricao:\n""" + json.dumps(transcricao, ensure_ascii=False)
+DIRECAO EDITORIAL VINCULANTE (nao e fala; siga antes de inferir):\n""" + direcao + "\nTranscricao:\n" + json.dumps(transcricao, ensure_ascii=False)
     resposta = _request("POST", "/api/generate", {
         "model": OLLAMA_MODEL,
         "prompt": prompt,
@@ -1558,11 +1604,41 @@ def _request_url(
     headers: dict[str, str] | None = None,
     timeout: int = 180,
 ) -> dict:
+    inicio = time.perf_counter()
+    provedor = "ollama" if "127.0.0.1" in url or "localhost" in url else (
+        "gemini" if "generativelanguage.googleapis.com" in url else "nvidia"
+    )
+    modelo = (payload or {}).get("model") if isinstance(payload, dict) else None
+    if not modelo and provedor == "gemini":
+        match = re.search(r"/models/([^:/?]+)", url)
+        modelo = match.group(1) if match else None
     dados = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = Request(url, data=dados, method=method)
     if dados is not None:
         request.add_header("Content-Type", "application/json")
     for nome, valor in (headers or {}).items():
         request.add_header(nome, valor)
-    with urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            status = getattr(response, "status", 200)
+            resultado = json.loads(response.read().decode("utf-8"))
+        uso = resultado.get("usageMetadata") or resultado.get("usage") or {}
+        logger.info(
+            "IA request concluida | provider=%s | model=%s | http_status=%s | latency_ms=%s | "
+            "tokens_input=%s | tokens_output=%s | tokens_reasoning=%s | tokens_total=%s",
+            provedor, modelo or "indisponivel", status,
+            round((time.perf_counter() - inicio) * 1000),
+            uso.get("promptTokenCount", uso.get("prompt_tokens")),
+            uso.get("candidatesTokenCount", uso.get("completion_tokens")),
+            uso.get("thoughtsTokenCount", uso.get("reasoning_tokens")),
+            uso.get("totalTokenCount", uso.get("total_tokens")),
+        )
+        return resultado
+    except Exception as exc:
+        codigo = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        logger.warning(
+            "IA request falhou | provider=%s | model=%s | http_status=%s | latency_ms=%s | reason=%s",
+            provedor, modelo or "indisponivel", codigo,
+            round((time.perf_counter() - inicio) * 1000), type(exc).__name__,
+        )
+        raise

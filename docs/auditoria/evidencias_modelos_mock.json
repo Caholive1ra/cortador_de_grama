@@ -1,0 +1,2258 @@
+{
+  "scope": "SIMULATED CONTRACTS ONLY; no provider connectivity or billing measured",
+  "source_sha256": {
+    "backend/editorial_ai.py": "81eee36510701d4c57d9dd3880fc7b56702a46a654b9dc61e9823f2d584e3d57",
+    "backend/learning_agent.py": "c071c4dc026af710cb61846cb977a5e331c9577cad784f305d6e931d98276ac5",
+    "backend/quality_audit.py": "769ec75bd96158cf3a3c85e173b6789c8af15347c0e2af76ada390442c1698f7",
+    "backend/lettering_ai.py": "18425a03efac5e3786e80bd7c8f9dc91835ff5332221a980962693f35a8083d3",
+    "backend/mba_direction.py": "84a8a9b9044ab94c976bc512e71e61d7ea9f55fcdfe87c0c59f55134ae4005e1",
+    "backend/main.py": "3c5b961a1d4627b4ec9a60d19d566434701cd8173f3fc5ff673ca50122020387"
+  },
+  "records": [
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.07,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.135,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "MAX_TOKENS",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-4-hydrogen: ValueError: Gemini retornou resposta incompleta ou bloqueada: MAX_TOKENS.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.032,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.092,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-4-hydrogen: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.032,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.059,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-4-hydrogen: ValueError: Gemini retornou HTTP 200 sem texto final.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.123,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-4-hydrogen: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.081,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-4-hydrogen: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-4-hydrogen",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.112,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-4-hydrogen: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        120,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.028,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.051,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "MAX_TOKENS",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3-flash-preview: ValueError: Gemini retornou resposta incompleta ou bloqueada: MAX_TOKENS.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.031,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.057,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3-flash-preview: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.03,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.052,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3-flash-preview: ValueError: Gemini retornou HTTP 200 sem texto final.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.257,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3-flash-preview: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.069,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3-flash-preview: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3-flash-preview",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.095,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3-flash-preview: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        120,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.025,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.054,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "MAX_TOKENS",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.1-flash-lite: ValueError: Gemini retornou resposta incompleta ou bloqueada: MAX_TOKENS.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.025,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.057,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.1-flash-lite: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.029,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.06,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.1-flash-lite: ValueError: Gemini retornou HTTP 200 sem texto final.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.092,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.1-flash-lite: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.07,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.1-flash-lite: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.093,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.1-flash-lite: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        120,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.025,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.049,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "MAX_TOKENS",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.5-flash-lite: ValueError: Gemini retornou resposta incompleta ou bloqueada: MAX_TOKENS.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.027,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.067,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.5-flash-lite: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.029,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.053,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.5-flash-lite: ValueError: Gemini retornou HTTP 200 sem texto final.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.089,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.5-flash-lite: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.072,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.5-flash-lite: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.092,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-3.5-flash-lite: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        120,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.027,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.057,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "MAX_TOKENS",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-2.5-flash-lite: ValueError: Gemini retornou resposta incompleta ou bloqueada: MAX_TOKENS.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.025,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.058,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-2.5-flash-lite: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.031,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.058,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-2.5-flash-lite: ValueError: Gemini retornou HTTP 200 sem texto final.",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.09,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-2.5-flash-lite: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.073,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-2.5-flash-lite: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        120
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "provider": "gemini",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.247,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GeminiReviewError: Nenhum modelo Gemini respondeu com JSON valido: gemini-2.5-flash-lite: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        120,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.032,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.029,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "MAX_TOKENS",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GemmaReviewError: gemma-4-31b-it: ValueError: Gemini retornou resposta incompleta ou bloqueada: MAX_TOKENS.",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.027,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.033,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GemmaReviewError: gemma-4-31b-it: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.027,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.024,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "STOP",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GemmaReviewError: gemma-4-31b-it: ValueError: Gemini retornou HTTP 200 sem texto final.",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.08,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GemmaReviewError: gemma-4-31b-it: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.049,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GemmaReviewError: gemma-4-31b-it: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "provider": "gemma",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemma-4-31b-it:generateContent",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.081,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "GemmaReviewError: gemma-4-31b-it: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        180,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.109,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.111,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "length",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: z-ai/glm-5.3-flash: ValueError: Resposta NVIDIA incompleta: length",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.032,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.074,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: z-ai/glm-5.3-flash: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.029,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.067,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: z-ai/glm-5.3-flash: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.095,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: z-ai/glm-5.3-flash: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.068,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: z-ai/glm-5.3-flash: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.093,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: z-ai/glm-5.3-flash: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        180,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.027,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.051,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "length",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: nvidia/nemotron-3.5-lightning-30b-a3b: ValueError: Resposta NVIDIA incompleta: length",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.027,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.065,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: nvidia/nemotron-3.5-lightning-30b-a3b: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.029,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.135,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: nvidia/nemotron-3.5-lightning-30b-a3b: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.093,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: nvidia/nemotron-3.5-lightning-30b-a3b: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.066,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: nvidia/nemotron-3.5-lightning-30b-a3b: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.097,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: nvidia/nemotron-3.5-lightning-30b-a3b: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        180,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "valid",
+      "historical_only": true,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.028,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "truncated",
+      "historical_only": true,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.663,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "length",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: mistralai/mistral-large-4-1t-a52b: ValueError: Resposta NVIDIA incompleta: length",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "missing_finish",
+      "historical_only": true,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.032,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "invalid_json",
+      "historical_only": true,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.066,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: mistralai/mistral-large-4-1t-a52b: JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "invalid_editorial",
+      "historical_only": true,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.031,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "empty_final",
+      "historical_only": true,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.059,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 8,
+        "reasoning": 3,
+        "total": 18
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: mistralai/mistral-large-4-1t-a52b: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "503",
+      "historical_only": true,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.096,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: mistralai/mistral-large-4-1t-a52b: HTTPError: HTTP Error 503: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "410",
+      "historical_only": true,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.072,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: mistralai/mistral-large-4-1t-a52b: HTTPError: HTTP Error 410: [credencial removida] | {}",
+      "attempts": 1,
+      "configured_timeouts": [
+        180
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "mistralai/mistral-large-4-1t-a52b",
+      "provider": "nvidia",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "timeout",
+      "historical_only": true,
+      "http_status_mock": null,
+      "local_execution_ms": 0.092,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "NvidiaReviewError: NVIDIA nao respondeu com JSON valido: mistralai/mistral-large-4-1t-a52b: TimeoutError: simulated timeout",
+      "attempts": 2,
+      "configured_timeouts": [
+        180,
+        60
+      ],
+      "backoff_seconds_simulated": [
+        2
+      ]
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "valid",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.024,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": null,
+        "total": 15
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "truncated",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.019,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": null,
+        "total": 15
+      },
+      "finish_reason_mock": "length",
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "missing_finish",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.016,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": null,
+        "total": 15
+      },
+      "finish_reason_mock": null,
+      "json_valid": true,
+      "editorial_schema_valid": true,
+      "adapter_accepted": true,
+      "failure": null,
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "invalid_json",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.022,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": null,
+        "total": 15
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "EditorialModelError: Ollama respondeu sem JSON para a revisao textual.",
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "invalid_editorial",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.019,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": null,
+        "total": 15
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": true,
+      "editorial_schema_valid": false,
+      "adapter_accepted": true,
+      "failure": "ValueError: Resposta editorial referencia indice inexistente",
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "empty_final",
+      "historical_only": false,
+      "http_status_mock": 200,
+      "local_execution_ms": 0.014,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "input": 10,
+        "output": 5,
+        "reasoning": null,
+        "total": 15
+      },
+      "finish_reason_mock": "stop",
+      "json_valid": false,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "EditorialModelError: Ollama respondeu sem JSON para a revisao textual.",
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "503",
+      "historical_only": false,
+      "http_status_mock": 503,
+      "local_execution_ms": 0.024,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "HTTPError: HTTP Error 503: mock",
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "410",
+      "historical_only": false,
+      "http_status_mock": 410,
+      "local_execution_ms": 0.026,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "HTTPError: HTTP Error 410: mock",
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "qwen2.5:3b",
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434/api/generate",
+      "case": "timeout",
+      "historical_only": false,
+      "http_status_mock": null,
+      "local_execution_ms": 0.016,
+      "provider_latency_ms": null,
+      "tokens_mock": null,
+      "finish_reason_mock": null,
+      "json_valid": null,
+      "editorial_schema_valid": false,
+      "adapter_accepted": false,
+      "failure": "TimeoutError: simulated timeout",
+      "attempts": 1,
+      "configured_timeouts": [
+        null
+      ],
+      "backoff_seconds_simulated": []
+    },
+    {
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "provider": "nvidia_learning",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "case": "truncated_tool_arguments",
+      "http_status_mock": 200,
+      "local_execution_ms": 0.02,
+      "provider_latency_ms": null,
+      "tokens_mock": {
+        "prompt_tokens": 10,
+        "completion_tokens": 8,
+        "total_tokens": 18
+      },
+      "finish_reason_mock": "length",
+      "json_valid": true,
+      "editorial_schema_valid": null,
+      "adapter_accepted": true,
+      "failure": "finish_reason ignorado; nao executa validacao de proposta neste caso"
+    }
+  ],
+  "gap_checks": [
+    "Gemini SDK aceita parsed mesmo com MAX_TOKENS: lacuna reproduzida",
+    "nvidia: cooldown registrado nao impede nova chamada",
+    "gemma: cooldown registrado nao impede nova chamada",
+    "Sonda Gemini padrao declara executed=True sem executar: modelo de audio fora da allowlist textual",
+    "Retry consome reserva global: fallback sem chamada disponivel",
+    "Falha no segundo lote elimina decisao retornada do primeiro lote aprovado",
+    "Learning aceita arguments JSON com finish_reason=length; schema posterior continua separado"
+  ]
+}

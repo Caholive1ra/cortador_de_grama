@@ -15,7 +15,8 @@ def test_classifica_gatilho_errei_como_v1() -> None:
     resultado = _classificar(segmentos)
 
     assert len(resultado) == 1
-    assert resultado[0]["track"] == "V1"
+    assert resultado[0]["track"] == "V2"
+    assert resultado[0]["reason"] == "corte_curto_bloqueado"
     assert resultado[0]["start"] == 0.0
     assert resultado[0]["end"] == 1.5
     assert resultado[0]["text"] == "Errei essa fala, desculpa."
@@ -41,17 +42,11 @@ def test_insere_segmento_artificial_de_silencio() -> None:
 
     resultado = _classificar(segmentos)
 
-    assert len(resultado) == 3
-    silencio = resultado[1]
-    assert silencio["text"] == "[SILÊNCIO]"
-    assert silencio["track"] == "V1"
-    assert silencio["start"] == 1.0
-    assert silencio["end"] == 4.5
-    assert resultado[0]["track"] == "V2"
-    assert resultado[2]["track"] == "V2"
+    assert not any(item["reason"] == "silencio" for item in resultado)
+    assert any(item["reason"] == "evidencia_acustica_indisponivel" and item["review"] for item in resultado)
 
 
-def test_silencio_de_exatamente_um_segundo_e_descartado() -> None:
+def test_silencio_sem_evidencia_acustica_e_preservado_para_revisao() -> None:
     segmentos = [
         {"start": 0.0, "end": 1.0, "text": "Primeira fala."},
         {"start": 2.0, "end": 3.0, "text": "Segunda fala."},
@@ -59,8 +54,8 @@ def test_silencio_de_exatamente_um_segundo_e_descartado() -> None:
 
     resultado = _classificar(segmentos)
 
-    assert resultado[1]["text"] == "[SILÊNCIO]"
-    assert resultado[1]["reason"] == "silencio"
+    assert not any(item["reason"] == "silencio" for item in resultado)
+    assert any(item["reason"] == "evidencia_acustica_indisponivel" for item in resultado)
 
 
 def test_repeticao_sem_indicio_de_erro_e_mantida() -> None:
@@ -73,7 +68,8 @@ def test_repeticao_sem_indicio_de_erro_e_mantida() -> None:
 
     assert resultado[0]["track"] == "V2"
     assert resultado[0]["reason"] == "fala_util"
-    assert resultado[1]["reason"] == "pausa_curta"
+    assert resultado[1]["reason"] == "evidencia_acustica_indisponivel"
+    assert resultado[1]["review"] is True
     assert resultado[2]["track"] == "V2"
     assert resultado[2]["reason"] == "fala_util"
 
@@ -95,14 +91,16 @@ def test_gatilho_com_acento_e_normalizado() -> None:
         [{"start": 0.0, "end": 1.0, "text": "Não ficou bom, vou recomeçar."}]
     )
 
-    assert resultado[0]["track"] == "V1"
+    assert resultado[0]["track"] == "V2"
+    assert resultado[0]["reason"] == "corte_curto_bloqueado"
 
 
 def test_gatilho_de_refazer_marca_comentario_de_producao() -> None:
     resultado = _classificar(
         [{"start": 0.0, "end": 2.0, "text": "Vou refazer essa explicacao."}]
     )
-    assert resultado[0]["track"] == "V1"
+    assert resultado[0]["track"] == "V2"
+    assert resultado[0]["reason"] == "corte_curto_bloqueado"
 
 
 def test_gatilho_curto_nao_corta_parte_de_outra_palavra() -> None:
@@ -120,8 +118,8 @@ def test_gatilho_curto_como_palavra_isolada_continua_cortando() -> None:
         {"start": 0, "end": 2, "text": "Opa, vamos gravar de novo."},
     ])
 
-    assert resultado[0]["track"] == "V1"
-    assert resultado[0]["reason"] == "comando_de_corte"
+    assert resultado[0]["track"] == "V2"
+    assert resultado[0]["reason"] == "corte_curto_bloqueado"
 
 
 def test_comentario_de_bastidor_e_marcado_para_descarte() -> None:
@@ -129,8 +127,8 @@ def test_comentario_de_bastidor_e_marcado_para_descarte() -> None:
         {"start": 0.0, "end": 2.0, "text": "Deixa eu ver um gancho aqui."},
     ])
 
-    assert resultado[0]["track"] == "V1"
-    assert resultado[0]["reason"] == "comando_de_corte"
+    assert resultado[0]["track"] == "V2"
+    assert resultado[0]["reason"] == "corte_curto_bloqueado"
 
 
 def test_timeline_cobre_do_zero_ate_a_duracao_total_sem_gaps() -> None:
@@ -157,8 +155,8 @@ def test_falha_do_revisor_local_ainda_entrega_regras(monkeypatch) -> None:
         {"start": 2, "end": 4, "text": "Agora segue a explicacao correta."},
     ], revisao_semantica=True)
 
-    assert [item["track"] for item in resultado] == ["V1", "V2", "V2"]
-    assert resultado[1]["reason"] == "margem_seguranca_fim"
+    assert [item["track"] for item in resultado] == ["V2", "V2", "V2"]
+    assert resultado[0]["reason"] == "corte_curto_bloqueado"
 
 
 def test_protege_inicio_e_fim_de_fala_ao_lado_de_um_corte() -> None:
@@ -169,18 +167,56 @@ def test_protege_inicio_e_fim_de_fala_ao_lado_de_um_corte() -> None:
     ])
 
     assert [(item["start"], item["end"], item["enabled"]) for item in resultado] == [
-        (0.0, 1.0, True), (1.0, 1.5, True), (1.5, 2.5, False),
+        (0.0, 1.0, True), (1.0, 1.5, True), (1.5, 2.5, True),
         (2.5, 3.0, True), (3.0, 4.0, True),
     ]
     assert resultado[1]["reason"] == "margem_seguranca_inicio"
+    assert resultado[2]["reason"] == "corte_curto_bloqueado"
     assert resultado[3]["reason"] == "margem_seguranca_fim"
 
 
-def test_nao_aplica_margem_a_silencio() -> None:
+def test_silencio_preserva_margens_e_nao_e_bloqueado_pelo_corte_minimo() -> None:
     resultado = _classificar([
         {"start": 0.0, "end": 1.0, "text": "Primeira fala."},
         {"start": 3.0, "end": 4.0, "text": "Segunda fala."},
     ])
 
-    silencio = resultado[1]
-    assert (silencio["start"], silencio["end"], silencio["enabled"]) == (1.0, 3.0, False)
+    intervalo = next(item for item in resultado if item["reason"] == "evidencia_acustica_indisponivel")
+    assert intervalo["enabled"] is True
+    assert intervalo["review"] is True
+
+
+def test_direcao_editorial_com_tempo_corta_sem_depender_da_ia() -> None:
+    resultado = classificar_segmentos([
+        {"start": 1290.0, "end": 1298.0, "text": "Dois anos atras foi diferente."},
+        {"start": 1300.0, "end": 1308.0, "text": "A resposta continua aqui."},
+    ], revisao_semantica=False, editorial_notes="Por volta de 21'35 cortar a parte adicional.")
+
+    corte = next(item for item in resultado if item["start"] == 1290.0)
+    assert corte["enabled"] is False
+    assert corte["reason"] == "direcao_editorial"
+    assert "21'35" in corte["editorial_direction"]
+
+
+def test_direcao_editorial_com_tempo_mantem_trecho_marcado_para_corte(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "logic_engine.decidir_cortes_semanticos",
+        lambda *args, **kwargs: type("Decisao", (), {"reasons": {0: "erro"}, "review_indexes": set(), "review_reasons": {}})(),
+    )
+    resultado = classificar_segmentos([
+        {"start": 625.0, "end": 635.0, "text": "Roger esta correto neste contexto."},
+    ], revisao_semantica=True, editorial_notes="10:30 manter: o nome dito foi intencional.")
+
+    trecho = next(item for item in resultado if item.get("reason") == "direcao_editorial_manter")
+    assert trecho["enabled"] is True
+
+
+def test_corte_de_2_virgula_5_segundos_e_mantido() -> None:
+    resultado = _classificar([
+        {"start": 0.0, "end": 3.0, "text": "Fala antes."},
+        {"start": 3.0, "end": 6.5, "text": "Pode cortar esta parte."},
+        {"start": 6.5, "end": 9.0, "text": "Fala depois."},
+    ])
+
+    corte = next(item for item in resultado if not item["enabled"])
+    assert corte["end"] - corte["start"] == 2.5

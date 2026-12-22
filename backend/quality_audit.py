@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import subprocess
+from time import perf_counter
 import tempfile
 import wave
 import xml.etree.ElementTree as ET
@@ -461,14 +462,19 @@ def _auditar_render_completo(media_path: str) -> dict:
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", media_path,
                "-vf", "scale=320:-2,blackdetect=d=0.15:pix_th=0.06:pic_th=0.98,freezedetect=n=-50dB:d=3",
                "-af", "silencedetect=noise=-45dB:d=2", "-f", "null", "-"]
+    inicio = perf_counter()
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=True,
                                 timeout=FFMPEG_TIMEOUT_SECONDS)
     except (OSError, subprocess.SubprocessError) as exc:
-        logger.warning("Varredura integral indisponível: %s", type(exc).__name__)
+        logger.warning("Varredura integral indisponível | motivo=%s | duration_seconds=%.3f",
+                       type(exc).__name__, perf_counter() - inicio)
         return {"status": "unavailable", "findings": [],
                 "detail": "Não foi possível concluir a varredura de silêncio, tela preta e imagem estática."}
-    return {"status": "completed", "findings": _ler_eventos_render(result.stderr)}
+    achados = _ler_eventos_render(result.stderr)
+    logger.info("Varredura integral concluida | duration_seconds=%.3f | achados=%s",
+                perf_counter() - inicio, len(achados))
+    return {"status": "completed", "findings": achados}
 
 
 def _ler_eventos_render(log: str) -> list[dict]:
@@ -498,11 +504,15 @@ def _ler_eventos_render(log: str) -> list[dict]:
 
 
 def _frame(media_path: str, second: float) -> np.ndarray | None:
+    inicio = perf_counter()
     command = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{second:.4f}", "-i", media_path,
                "-frames:v", "1", "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"]
     result = subprocess.run(command, capture_output=True, check=False, timeout=60)
     expected = 160 * 90
-    return np.frombuffer(result.stdout, dtype=np.uint8).reshape(90, 160) if len(result.stdout) == expected else None
+    valido = len(result.stdout) == expected
+    logger.info("Extracao de frame concluida | ferramenta=ffmpeg | duration_seconds=%.3f | valido=%s",
+                perf_counter() - inicio, valido)
+    return np.frombuffer(result.stdout, dtype=np.uint8).reshape(90, 160) if valido else None
 
 
 class _audio_temporario:
@@ -510,6 +520,7 @@ class _audio_temporario:
         self.media_path, self.path = media_path, None
 
     def __enter__(self) -> str:
+        inicio = perf_counter()
         fd, self.path = tempfile.mkstemp(prefix="auditoria_", suffix=".wav")
         os.close(fd)
         command = ["ffmpeg", "-nostdin", "-y", "-v", "error", "-i", self.media_path,
@@ -519,6 +530,8 @@ class _audio_temporario:
         except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             self.__exit__(None, None, None)
             raise ValueError("Nao foi possivel analisar o audio do video final.") from exc
+        logger.info("Extracao de audio da auditoria concluida | ferramenta=ffmpeg | duration_seconds=%.3f",
+                    perf_counter() - inicio)
         return self.path
 
     def __exit__(self, *_args) -> None:

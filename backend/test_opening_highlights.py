@@ -3,10 +3,64 @@ import pytest
 
 from opening_highlights import selecionar_abertura, criar_candidatos, validar_trechos, _prompt
 from xml_generator import gerar_fcp_xml_abertura
+from opening_highlights import _limitar_candidatos_para_ia
 
 
 def _segmento(inicio, texto):
     return {"start": inicio, "end": inicio + 9, "text": texto}
+
+
+@pytest.mark.parametrize("papel", ["misto", "apresentador", "convidado"])
+def test_limite_de_72_candidatos_preserva_papel_janelas_e_limites(papel):
+    segmentos = []
+    for i in range(72):
+        host = papel == "apresentador" or (papel == "misto" and i % 6 != 5)
+        segmentos.append({"start": i * 20, "end": i * 20 + (6 if host else 9),
+                          "text": f"Qual caminho escolher no bloco {i}?" if host
+                          else f"Aprender transforma o futuro no bloco {i}."})
+    candidatos = criar_candidatos(segmentos)
+    assert len(candidatos) == 72
+    resultado = _limitar_candidatos_para_ia(candidatos)
+    # Cinco vagas por janela: convidado antes das perguntas; demais critérios intactos.
+    indices = []
+    for janela in range(12):
+        grupo = range(janela * 6, (janela + 1) * 6)
+        escolhidos = sorted(grupo, key=lambda i: (
+            papel == "misto" and i % 6 != 5,
+            abs(candidatos[i]["duration"] - 6), candidatos[i]["start"]))[:5]
+        indices.extend(sorted(escolhidos))
+    assert resultado == [dict(candidatos[i], id=n) for n, i in enumerate(indices)]
+    assert len(resultado) == 60
+    assert [c["start"] for c in resultado] == sorted(c["start"] for c in resultado)
+    assert _limitar_candidatos_para_ia(candidatos[:60]) == candidatos[:60]
+
+
+@pytest.mark.parametrize("papel", ["misto", "apresentador", "convidado"])
+@pytest.mark.parametrize("quantidade,duracao", [(4, 6), (7, 3), (1, 6)])
+def test_fallback_preserva_papel_texto_timestamps_e_limites(papel, quantidade, duracao):
+    textos = ["Aprender exige coragem", "Dinheiro não compra confiança",
+              "Tecnologia aproxima pessoas distantes", "O fracasso ensina humildade",
+              "Tempo é nosso recurso escasso", "Escutar revela oportunidades",
+              "Equipes diversas criam soluções"]
+    segmentos, speakers = [], []
+    for i, texto in enumerate(textos[:quantidade]):
+        host = papel == "apresentador" or (papel == "misto" and i % 2 == 0)
+        speakers.append("apresentador" if host else "convidado")
+        segmentos.append({"start": i * 20, "end": i * 20 + duracao,
+                          "text": texto + ("?" if host else ".")})
+    candidatos = criar_candidatos(segmentos)
+
+    def offline(_prompt):
+        raise ConnectionError("mock local")
+
+    resultado = selecionar_abertura(segmentos, offline, max_tentativas_ia=1)
+    assert resultado == [dict(c, speaker=s, fallback_local=True)
+                         for c, s in zip(candidatos, speakers)]
+    assert len(resultado) == quantidade
+    assert [c["start"] for c in resultado] == sorted(c["start"] for c in resultado)
+    if quantidade > 1:
+        assert 4 <= len(resultado) <= 7
+        assert 20 <= sum(c["duration"] for c in resultado) <= 40
 
 
 def test_junta_frase_dividida_pelo_whisper_e_descarta_final_incompleto():

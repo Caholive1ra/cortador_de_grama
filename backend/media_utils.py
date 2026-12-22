@@ -6,27 +6,112 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
+from time import perf_counter
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 logger = logging.getLogger(__name__)
 FFMPEG_TIMEOUT_SECONDS = int(os.getenv("FFMPEG_TIMEOUT_SECONDS", "3600"))
+_FRAME_CACHE: dict[tuple, bytes] = {}
+_FRAME_CACHE_LOCK = threading.Lock()
 
 
 def _executar(comando: list[str]) -> subprocess.CompletedProcess[str]:
     """Executa utilitarios de midia com limite e mensagens acionaveis."""
+    inicio = perf_counter()
     try:
-        return subprocess.run(
+        resultado = subprocess.run(
             comando, capture_output=True, text=True, check=True,
             timeout=FFMPEG_TIMEOUT_SECONDS,
         )
+        logger.info("Media subprocess concluido | ferramenta=%s | duration_seconds=%.3f",
+                    comando[0], perf_counter() - inicio)
+        return resultado
     except FileNotFoundError as exc:
+        logger.warning("Media subprocess falhou | ferramenta=%s | motivo=ausente | duration_seconds=%.3f",
+                       comando[0], perf_counter() - inicio)
         raise RuntimeError(f"{comando[0]} nao foi encontrado no PATH.") from exc
     except subprocess.TimeoutExpired as exc:
+        logger.warning("Media subprocess falhou | ferramenta=%s | motivo=timeout | duration_seconds=%.3f",
+                       comando[0], perf_counter() - inicio)
         raise RuntimeError(
             f"{comando[0]} excedeu o tempo limite de {FFMPEG_TIMEOUT_SECONDS}s."
         ) from exc
+    except subprocess.CalledProcessError as exc:
+        logger.warning("Media subprocess falhou | ferramenta=%s | motivo=exit_%s | duration_seconds=%.3f",
+                       comando[0], exc.returncode, perf_counter() - inicio)
+        raise
+
+
+def extrair_frames_cinza(file_path: str, tempos: list[float], tamanho: int = 32) -> list[bytes]:
+    """Extrai amostras pequenas em pontos solicitados, com seek e cache em memória."""
+    if not tempos:
+        return []
+    caminho = Path(file_path).resolve()
+    stat = caminho.stat()
+    chave_base = (str(caminho), stat.st_size, stat.st_mtime_ns, tamanho)
+    resultados: list[bytes | None] = [None] * len(tempos)
+    faltantes = []
+    with _FRAME_CACHE_LOCK:
+        for indice, tempo in enumerate(tempos):
+            chave = (*chave_base, round(float(tempo), 3))
+            resultados[indice] = _FRAME_CACHE.get(chave)
+            if resultados[indice] is None:
+                faltantes.append((indice, float(tempo), chave))
+    if not faltantes:
+        return [quadro for quadro in resultados if quadro is not None]
+
+    quadros_extraidos = []
+    for inicio in range(0, len(faltantes), 12):
+        lote = faltantes[inicio:inicio + 12]
+        comando = ["ffmpeg", "-nostdin", "-v", "error", "-threads", "1"]
+        filtros = []
+        saidas = []
+        for indice_lote, (_indice, tempo, _chave) in enumerate(lote):
+            comando.extend(["-ss", f"{max(0.0, tempo):.3f}", "-t", "0.25", "-i", str(caminho)])
+            rotulo = f"f{indice_lote}"
+            filtros.append(
+                f"[{indice_lote}:v:0]trim=end_frame=1,setpts=PTS-STARTPTS,"
+                f"scale={tamanho}:{tamanho}:flags=area,format=gray[{rotulo}]"
+            )
+            saidas.append(f"[{rotulo}]")
+        filtros.append(f"{''.join(saidas)}concat=n={len(lote)}:v=1:a=0[out]")
+        comando.extend([
+            "-filter_complex", ";".join(filtros), "-map", "[out]", "-fps_mode", "passthrough",
+            "-frames:v", str(len(lote)), "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1",
+        ])
+        inicio_execucao = perf_counter()
+        try:
+            execucao = subprocess.run(
+                comando, capture_output=True, check=True, timeout=min(120, FFMPEG_TIMEOUT_SECONDS),
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+            logger.warning(
+                "Media subprocess falhou | ferramenta=ffmpeg | motivo=frame_sampling | "
+                "duration_seconds=%.3f | samples=%d", perf_counter() - inicio_execucao, len(lote),
+            )
+            raise RuntimeError("Não foi possível extrair os frames de comparação do PGM/câmeras.") from exc
+        logger.info(
+            "Media subprocess concluído | ferramenta=ffmpeg | duration_seconds=%.3f | "
+            "samples=%d | purpose=scene_visual_compare",
+            perf_counter() - inicio_execucao, len(lote),
+        )
+        tamanho_frame = tamanho * tamanho
+        if len(execucao.stdout) != tamanho_frame * len(lote):
+            raise RuntimeError("FFmpeg retornou quantidade inesperada de frames para a comparação visual.")
+        for (indice, _tempo, chave), posicao in zip(lote, range(len(lote))):
+            quadro = execucao.stdout[posicao * tamanho_frame:(posicao + 1) * tamanho_frame]
+            resultados[indice] = quadro
+            quadros_extraidos.append((chave, quadro))
+    with _FRAME_CACHE_LOCK:
+        for chave, quadro in quadros_extraidos:
+            _FRAME_CACHE[chave] = quadro
+        if len(_FRAME_CACHE) > 5000:
+            for chave in list(_FRAME_CACHE)[:len(_FRAME_CACHE) - 4000]:
+                _FRAME_CACHE.pop(chave, None)
+    return [quadro for quadro in resultados if quadro is not None]
 
 
 def obter_metadados(file_path: str) -> dict:
@@ -113,6 +198,7 @@ def extrair_audio_temporario(file_path: str, video_start: float = 0.0) -> Iterat
             "-c:a", "pcm_s16le", audio_path,
         ]
         logger.info("Extraindo audio temporario: %s", file_path)
+        inicio = perf_counter()
         try:
             _executar(comando)
         except subprocess.CalledProcessError as exc:
@@ -122,10 +208,32 @@ def extrair_audio_temporario(file_path: str, video_start: float = 0.0) -> Iterat
                 "Verifique se o arquivo possui uma faixa de audio valida; "
                 "fontes opcionais sem audio devem ser puladas."
             ) from exc
+        logger.info("Extracao de audio concluida | ferramenta=ffmpeg | duration_seconds=%.3f",
+                    perf_counter() - inicio)
         yield audio_path
     finally:
         try:
             os.unlink(audio_path)
+        except FileNotFoundError:
+            pass
+
+
+@contextmanager
+def extrair_audio_silencio(file_path: str, origin_start: float = 0.0):
+    """PCM16/16 kHz for metering, preserving channels and unity gain."""
+    fd, path = tempfile.mkstemp(prefix="silence_channels_", suffix=".wav")
+    os.close(fd)
+    try:
+        _executar([
+            "ffmpeg", "-nostdin", "-y", "-v", "error", "-copyts", "-i", file_path,
+            "-map", "0:a:0", "-vn", "-ar", "16000",
+            "-af", f"asetpts=PTS-({origin_start:.9f})/TB,aresample=16000:first_pts=0",
+            "-c:a", "pcm_s16le", path,
+        ])
+        yield path
+    finally:
+        try:
+            os.unlink(path)
         except FileNotFoundError:
             pass
 

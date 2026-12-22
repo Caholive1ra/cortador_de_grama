@@ -44,7 +44,18 @@ def comparar_xmls(
     if sugerido["fps"] != revisado["fps"]:
         raise ValueError("Os XMLs usam frame rates diferentes e nao podem ser comparados.")
     desconhecidas = (set(revisado["sources"]) | set(sugerido["sources"])) - set(origem["sources"])
-    if desconhecidas:
+    # Uma camera pode retomar a gravacao em um segundo arquivo. O editor pode
+    # sincronizar esse trecho no Premiere depois que a sugestao foi gerada;
+    # nesse caso ele nao existe no XML original, mas pertence aos mesmos
+    # brutos. Aceitamos somente arquivos na pasta exata de uma midia original
+    # identificada. Isso nao abre a comparacao para midias de outro projeto.
+    pastas_origem = set(origem["source_directories"])
+    suplementares = {
+        fonte for fonte in desconhecidas
+        if _diretorio_de_midia(fonte) in pastas_origem
+    }
+    bloqueadas = desconhecidas - suplementares
+    if bloqueadas:
         raise ValueError("O XML revisado contem fontes que nao pertencem ao original. Exporte somente a sequencia revisada do mesmo material.")
     warnings = []
     if not sugerido["identified"] or not revisado["identified"]:
@@ -67,6 +78,7 @@ def comparar_xmls(
         "warnings": warnings,
         "ignored_graphics": sorted(set(origem["ignored_graphics"] + sugerido["ignored_graphics"] + revisado["ignored_graphics"])),
         "validated_sources": not warnings,
+        "supplemental_sources": sorted(suplementares),
         # O mesmo conjunto de midias pode existir em uma aula e em um
         # videocast. Eles nao podem compartilhar referencia nem benchmark.
         "source_group": hashlib.sha256(json.dumps({
@@ -224,7 +236,11 @@ def _ler_origem_composta(xmls: list[str]) -> dict:
     return {
         "timebase": partes[0]["timebase"], "duration": round(cursor_segundos * fps),
         "kept": _unir(kept), "source_offsets": offsets, "fps": fps,
-        "sources": sorted(sources), "identified": all(parte["identified"] for parte in partes),
+        "sources": sorted(sources),
+        "source_directories": sorted({
+            pasta for parte in partes for pasta in parte["source_directories"]
+        }),
+        "identified": all(parte["identified"] for parte in partes),
         "ignored_graphics": graficos,
     }
 
@@ -380,7 +396,13 @@ def _ler_timeline(path: str, source_offsets: dict[str, float] | None = None) -> 
                 "name": nome, "enabled": (clip.findtext("enabled") or "TRUE").upper() == "TRUE",
                 "timeline_start": inicio_timeline, "source_start": inicio_fonte, "source_end": fim_fonte,
             })
-    offsets = source_offsets if source_offsets is not None else _descobrir_offsets(itens)
+    # O XML final pode conter uma continuacao da mesma camera, adicionada e
+    # sincronizada pelo editor. Para essa fonte suplementar, o relogio da
+    # propria timeline final fornece o offset; as fontes conhecidas preservam
+    # o offset do XML original.
+    offsets = dict(source_offsets or {})
+    for nome, valor in _descobrir_offsets(itens).items():
+        offsets.setdefault(nome, valor)
     if not itens:
         raise ValueError("XML sem trechos de video: imagens graficas nao representam cortes de fala.")
     kept = []
@@ -396,6 +418,10 @@ def _ler_timeline(path: str, source_offsets: dict[str, float] | None = None) -> 
         "source_offsets": offsets,
         "fps": fps,
         "sources": sorted({i["name"] for i in itens}),
+        "source_directories": sorted({
+            pasta for item in itens
+            if (pasta := _diretorio_de_midia(item["name"])) is not None
+        }),
         "identified": bool(files) and all(i["name"].startswith("file:") for i in itens),
         "ignored_graphics": graficos,
     }
@@ -412,6 +438,15 @@ def _e_grafico(nome: str) -> bool:
         or "vht_" in os.path.basename(nome_normalizado)
         or "vinheta" in os.path.basename(nome_normalizado)
     )
+
+
+def _diretorio_de_midia(identidade: str) -> str | None:
+    """Retorna somente a pasta de uma URL local ``file:///`` normalizada."""
+    caminho = str(identidade or "").replace("\\", "/").lower()
+    if not caminho.startswith("file:///"):
+        return None
+    diretorio, separador, _nome = caminho.rpartition("/")
+    return diretorio if separador and diretorio != "file:" else None
 
 
 def _arquivos_por_id(sequencia: ET.Element) -> dict[str, dict]:

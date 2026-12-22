@@ -1,6 +1,27 @@
 import editorial_ai as ai
 
 
+def test_request_url_registra_latencia_modelo_tokens_sem_prompt(monkeypatch, caplog):
+    class Response:
+        status = 200
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return False
+        def read(self):
+            return b'{"usage":{"prompt_tokens":2,"completion_tokens":3,"total_tokens":5}}'
+
+    monkeypatch.setattr(ai, "urlopen", lambda *_args, **_kwargs: Response())
+    with caplog.at_level("INFO", logger="editorial_ai"):
+        resultado = ai._request_url("POST", "https://integrate.api.nvidia.com/v1/chat/completions",
+                                    {"model": "modelo-teste", "messages": [{"content": "segredo"}]})
+    assert resultado["usage"]["total_tokens"] == 5
+    registro = " ".join(record.getMessage() for record in caplog.records)
+    assert "model=modelo-teste" in registro
+    assert "tokens_input=2" in registro and "tokens_output=3" in registro
+    assert "segredo" not in registro
+
+
 def test_sonda_nao_executa_por_padrao(monkeypatch):
     monkeypatch.setattr(ai, "GEMINI_API_KEY", "teste")
     monkeypatch.setattr(ai, "_request_url", lambda *args: (_ for _ in ()).throw(AssertionError("nao chama")))
@@ -57,7 +78,8 @@ def test_sonda_gemma_valida_schema_editorial(monkeypatch):
 
 def test_sonda_rejeita_json_quando_finish_reason_indica_truncamento(monkeypatch):
     monkeypatch.setattr(ai, "NVIDIA_API_KEY", "teste")
-    monkeypatch.setattr(ai, "NVIDIA_MODELS", ("mistralai/mistral-large-4-1t-a52b",))
+    monkeypatch.setattr(ai, "NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
+    monkeypatch.setattr(ai, "NVIDIA_MODELS", ("nvidia/nemotron-3.5-lightning-30b-a3b",))
     monkeypatch.setattr(ai, "_request_url", lambda *args, **kwargs: {
         "usage": {"prompt_tokens": 2, "completion_tokens": 4, "total_tokens": 6},
         "choices": [{"finish_reason": "length", "message": {"content": '{\"discard\":[],\"review\":[]}'}}],

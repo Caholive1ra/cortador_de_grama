@@ -16,6 +16,7 @@ MIN_TAKES_ABERTURA = 4
 MAX_TAKES_ABERTURA = 7
 MIN_DURACAO_ABERTURA_RESERVA = 20.0
 MAX_CANDIDATOS_IA_ABERTURA = 60
+SPEAKER_HINT_APRESENTADOR = "possível pergunta ou ponte do apresentador"
 
 
 def _fim_frase(texto: str) -> bool:
@@ -31,7 +32,7 @@ def _papel_provavel(texto: str) -> str:
         "fala para a gente", "então ",
     )
     if "?" in normalizado or normalizado.startswith(inicio_de_pergunta):
-        return "possível pergunta ou ponte do apresentador"
+        return SPEAKER_HINT_APRESENTADOR
     return "possível fala de convidado"
 
 
@@ -116,14 +117,14 @@ def _montar_abertura_reserva(candidatos: list[dict]) -> list[dict]:
         return []
 
     def prioridade(candidato: dict) -> tuple:
-        pergunta = candidato.get("speaker_hint") == "possível pergunta ou ponte do apresentador"
+        pergunta = candidato.get("speaker_hint") == SPEAKER_HINT_APRESENTADOR
         dependente = _gancho_dependente(str(candidato.get("text", "")))
         return (pergunta, dependente, candidato.get("kind") != "frase", -float(candidato["duration"]),
                 float(candidato["start"]))
 
     # Tenta primeiro somente falas que não parecem perguntas. Caso a transcrição
     # seja predominantemente do apresentador, amplia a busca em vez de falhar.
-    preferidos = [c for c in candidatos if c.get("speaker_hint") != "possível pergunta ou ponte do apresentador"]
+    preferidos = [c for c in candidatos if c.get("speaker_hint") != SPEAKER_HINT_APRESENTADOR]
     grupos = (preferidos, candidatos) if preferidos else (candidatos,)
     melhor: list[dict] = []
     for grupo in grupos:
@@ -138,7 +139,8 @@ def _montar_abertura_reserva(candidatos: list[dict]) -> list[dict]:
             duracao = sum(float(item["duration"]) for item in selecionados)
             if (len(selecionados) >= MIN_TAKES_ABERTURA and
                     MIN_DURACAO_ABERTURA_RESERVA <= duracao <= 40):
-                return [dict(item, speaker="convidado", fallback_local=True)
+                return [dict(item, speaker=("apresentador" if item.get("speaker_hint") ==
+                                           SPEAKER_HINT_APRESENTADOR else "convidado"), fallback_local=True)
                         for item in sorted(selecionados, key=lambda item: item["start"])]
             if len(selecionados) >= MAX_TAKES_ABERTURA:
                 break
@@ -147,7 +149,8 @@ def _montar_abertura_reserva(candidatos: list[dict]) -> list[dict]:
 
     # A mídia curta ou uma transcrição muito fragmentada ainda deve gerar algo
     # importável. O XML aceita menos takes; o editor pode complementar depois.
-    return [dict(item, speaker="convidado", fallback_local=True)
+    return [dict(item, speaker=("apresentador" if item.get("speaker_hint") ==
+                               SPEAKER_HINT_APRESENTADOR else "convidado"), fallback_local=True)
             for item in sorted(melhor or candidatos[:1], key=lambda item: item["start"])]
 
 
@@ -159,7 +162,7 @@ def _limitar_candidatos_para_ia(candidatos: list[dict]) -> list[dict]:
     def qualidade(candidato: dict) -> tuple:
         texto = str(candidato.get("text", ""))
         return (
-            candidato.get("speaker_hint") == "possÃ­vel pergunta ou ponte do apresentador",
+            candidato.get("speaker_hint") == SPEAKER_HINT_APRESENTADOR,
             _gancho_dependente(texto),
             candidato.get("kind") != "frase",
             abs(float(candidato.get("duration", 0)) - 6.0),
@@ -309,7 +312,7 @@ def selecionar_abertura(segmentos: list[dict], solicitar: Callable[[str], str] |
             resultado = [dict(candidatos[indice], speaker=item.get("speaker", "convidado"))
                          for indice, item in zip(ids, selecao)]
             if any(item["speaker"] == "apresentador" and
-                   item["speaker_hint"] == "possível pergunta ou ponte do apresentador"
+                   item["speaker_hint"] == SPEAKER_HINT_APRESENTADOR
                    for item in resultado):
                 raise ValueError("Perguntas ou pontes do apresentador não contam como reflexão de impacto.")
             validar_trechos(resultado)

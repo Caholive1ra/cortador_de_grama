@@ -45,6 +45,31 @@ def test_indisponibilidade_mantem_outbox(monkeypatch):
     assert cloud.flush_outbox()["pending"] == 1
 
 
+def test_envio_so_e_concluido_apos_confirmacao_e_nao_duplica(monkeypatch):
+    monkeypatch.setenv("CLOUD_LEARNING_ENABLED", "true")
+    monkeypatch.setenv("CLOUD_LEARNING_API_URL", "https://cloud.test")
+    monkeypatch.setenv("CLOUD_LEARNING_INSTALLATION_TOKEN", "token")
+    primeiro = cloud.enqueue_feedback(record())
+    assert cloud.enqueue_feedback(record())["duplicate"] is True
+    chamadas = []
+
+    class Response:
+        def raise_for_status(self):
+            chamadas.append("confirmed")
+
+    def enviar(*args, **kwargs):
+        chamadas.append(kwargs["headers"]["Idempotency-Key"])
+        return Response()
+
+    monkeypatch.setattr(cloud.httpx, "post", enviar)
+    with cloud._connect() as connection:
+        assert connection.execute("SELECT sent_at FROM cloud_outbox WHERE id=?", (primeiro["event_id"],)).fetchone()[0] is None
+    assert cloud.flush_outbox()["pending"] == 0
+    assert chamadas[-1] == "confirmed"
+    with cloud._connect() as connection:
+        assert connection.execute("SELECT sent_at FROM cloud_outbox WHERE id=?", (primeiro["event_id"],)).fetchone()[0] is not None
+
+
 def test_configuracao_aprovada_usa_cache_quando_cloud_falha(monkeypatch):
     config = {"profile_id": "videoaula_editorial_v1", "status": "approved", "rules": ["Preserve exemplos didaticos."], "parameters": {}}
     cloud.CONFIG_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)

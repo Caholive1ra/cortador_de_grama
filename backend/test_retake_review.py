@@ -87,3 +87,13 @@ def test_preserva_review_junto_com_cortes_validos():
     d = _validar_decisao_semantica([{}, {}, {}], EditorialDecision({0}, {0: 'erro'}, {2}, {2: 'possivel_retake'}))
     assert d.review_indexes == {2}
     assert d.review_reasons == {2: 'possivel_retake'}
+
+
+def test_retake_recebe_direcao_editorial_do_videocast():
+    prompts = []
+    revisar(abertura(), lambda prompt: prompts.append(prompt) or '{"action":"keep"}',
+            editorial_notes="Usar segunda opcao de comeco\nUsar ultima opcao de final")
+
+    assert prompts
+    assert "DIRECAO EDITORIAL VINCULANTE" in prompts[0]
+    assert "segunda opcao" in prompts[0]

@@ -130,14 +130,22 @@ class PriorityJobQueue:
                 job["running_job"] = None
             return job
 
-    def list(self, active_only: bool = False, limit: int = 50) -> list[dict]:
-        where = "WHERE status IN ('queued', 'running', 'interrupted', 'failed', 'cancelled')" if active_only else ""
+    def list(self, active_only: bool = False, limit: int = 50, task: str | None = None) -> list[dict]:
+        conditions = []
+        parameters: list = []
+        if active_only:
+            conditions.append("status IN ('queued', 'running', 'interrupted', 'failed', 'cancelled')")
+        if task:
+            conditions.append("task = ?")
+            parameters.append(task)
+        where = "WHERE " + " AND ".join(conditions) if conditions else ""
+        final_order = "created_at DESC" if task else "created_at ASC"
         with self._connect() as connection:
             rows = connection.execute(
                 f"SELECT id FROM jobs {where} ORDER BY "
                 "CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, "
                 "CASE WHEN status IN ('failed', 'interrupted', 'cancelled') THEN finished_at END DESC, "
-                "priority ASC, created_at ASC LIMIT ?", (limit,),
+                f"priority ASC, {final_order} LIMIT ?", (*parameters, limit),
             ).fetchall()
         return [job for row in rows if (job := self.get(row["id"])) is not None]
 
@@ -170,10 +178,18 @@ class PriorityJobQueue:
 
     def retry(self, job_id: str) -> dict | None:
         with self._connect() as connection:
+            row = connection.execute("SELECT task, status, result FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None:
+                return None
+            result = json.loads(row["result"]) if row["result"] else {}
+            retryable_block = (row["task"] == "motion" and row["status"] == "succeeded"
+                               and isinstance(result, dict) and result.get("status") == "blocked")
+            if row["status"] not in {"failed", "interrupted", "cancelled"} and not retryable_block:
+                return None
             updated = connection.execute(
                 "UPDATE jobs SET status = 'queued', started_at = NULL, finished_at = NULL, "
-                "result = NULL, error = NULL, cancel_requested = 0 WHERE id = ? "
-                "AND status IN ('failed', 'interrupted', 'cancelled')", (job_id,),
+                "result = NULL, error = NULL, cancel_requested = 0 WHERE id = ? AND status = ?",
+                (job_id, row["status"]),
             ).rowcount
         if updated:
             self._wake_event.set()
@@ -259,7 +275,9 @@ class PriorityJobQueue:
                 (time.time(), row["id"]),
             )
             connection.commit()
+            espera = max(0.0, time.time() - float(row["created_at"]))
             logger.info("Fila: tarefa iniciada | id=%s | tipo=%s", row["id"], row["task"])
+            logger.info("Fila: espera concluida | id=%s | queue_wait_seconds=%.3f", row["id"], espera)
             operacoes_logger.info("FILA | EXECUTANDO | tipo=%s | id=%s", row["task"], row["id"])
             return {"id": row["id"], "task": row["task"], "payload": json.loads(row["payload"])}
 

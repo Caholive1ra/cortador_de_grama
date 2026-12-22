@@ -5,8 +5,14 @@
 const BACKEND_BASE_URL = "http://localhost:8000";
 const JOBS_URL = BACKEND_BASE_URL + "/jobs";
 const LEARNING_URL = BACKEND_BASE_URL + "/learning/compare-xml";
+const CLOUD_STATUS_URL = BACKEND_BASE_URL + "/learning/cloud-status";
 const HEALTH_URL = BACKEND_BASE_URL + "/health";
-const NOME_TAREFA = { process: "Corte", opening: "Abertura", audit: "Auditoria", lettering: "Lettering" };
+const NOME_TAREFA = { process: "Corte", opening: "Abertura", audit: "Auditoria", lettering: "Lettering", motion: "Briefing Motion", audio_leveling: "Nivelamento de áudio" };
+const PREFIXO_FILA_POR_TAREFA = { process: "Corte", opening: "Abertura", audit: "Auditoria", lettering: "Lettering", motion: "Briefing Motion", audio_leveling: "Normalização" };
+const TAREFAS_POR_TELA = { cortar: "process", abertura: "opening", letterings: "lettering", motion: "motion", audio: "audio_leveling", auditar: "audit", aprender: null };
+const TITULO_FILA_POR_TELA = { cortar: "Fila de Corte", abertura: "Fila de Abertura", letterings: "Fila de Lettering", motion: "Fila de Motion", audio: "Fila de Normalização", auditar: "Fila de Auditoria", aprender: "Fila de Aprendizado" };
+let telaAtiva = "cortar";
+let ultimosJobsDaFila = [];
 let ultimaSolicitacaoDeProcessamento = null;
 let corteEmAndamento = false;
 let ultimoXmlGeradoPath = null;
@@ -15,11 +21,184 @@ let feedbackAberto = null;
 let indiceExemplo = 0;
 let bancoOcupado = false;
 let atualizacaoFilaEmAndamento = false;
+const elementosJobsPorId = new Map();
+const rolagemFilaPorTela = Object.create(null);
 let tarefaCancelavelId = null;
-let intervaloMensagensCarregamento = null;
 const BANK_URL = BACKEND_BASE_URL + "/learning/records";
 
-const { localFileSystem } = require("uxp").storage;
+const uxp = require("uxp");
+const { localFileSystem } = uxp.storage;
+const mapaCenasNativoCache = new Map();
+
+/** Executa Scene Edit Detection em uma sequencia temporaria contendo so o PGM. */
+async function capturarCortesNativosPgm(caminhoPgm) {
+  let projeto;
+  let sequenciaOriginal;
+  let posicaoOriginal;
+  let selecaoOriginal;
+  let sequenciaAnalise;
+  let itemPgm;
+  let marcadoresOriginaisPgm = [];
+  let snapshotPgmConcluido = false;
+  let resultadoNativo;
+  let falhaLimpeza = false;
+  const premiere = require("premierepro");
+  const normalizarCaminho = (valor) => String(valor || "").replace(/\\/g, "/").toLowerCase();
+  let chaveCache = null;
+  try {
+    const url = "file:///" + encodeURI(String(caminhoPgm).replace(/\\/g, "/").replace(/^\/+/, ""));
+    const arquivo = await localFileSystem.getEntryWithUrl(url);
+    const metadata = await arquivo.getMetadata();
+    chaveCache = [normalizarCaminho(caminhoPgm), metadata.size,
+      new Date(metadata.dateModified).getTime(), uxp.host?.version || "unknown"].join("|");
+    const cache = mapaCenasNativoCache.get(chaveCache);
+    if (cache) return { ...cache, cache_hit: true };
+  } catch (_) {}
+  const assinaturaMarcador = (marcador) => JSON.stringify([
+    marcador.guid || "", marcador.getName(), marcador.getType(),
+    marcador.getStart()?.seconds, marcador.getDuration()?.seconds, marcador.getComments(),
+  ]);
+  const obterMarcadores = async (proprietario) => {
+    const colecao = await premiere.Markers.getMarkers(proprietario);
+    return { colecao, itens: colecao.getMarkers() || [] };
+  };
+  const removerMarcadoresNovos = async (proprietario, antes) => {
+    const depois = await obterMarcadores(proprietario);
+    const contagens = new Map();
+    for (const marcador of antes) {
+      const chave = assinaturaMarcador(marcador);
+      contagens.set(chave, (contagens.get(chave) || 0) + 1);
+    }
+    const novos = [];
+    for (const marcador of depois.itens) {
+      const chave = assinaturaMarcador(marcador);
+      const quantidade = contagens.get(chave) || 0;
+      if (quantidade) contagens.set(chave, quantidade - 1);
+      else novos.push(marcador);
+    }
+    if (novos.length) {
+      projeto.executeTransaction((transacao) => {
+        for (const marcador of novos) transacao.addAction(depois.colecao.createRemoveMarkerAction(marcador));
+      }, "Restaurar marcadores da análise de cenas");
+    }
+    return novos;
+  };
+  try {
+    if (!premiere.SequenceUtils?.performSceneEditDetectionOnSelection
+        || !premiere.SequenceUtils.SEQUENCE_OPERATION_CREATEMARKER
+        || !premiere.TrackItemSelection?.createEmptySelection) {
+      throw new Error("Scene Edit Detection UXP indisponível nesta versão do Premiere.");
+    }
+    projeto = await premiere.Project.getActiveProject();
+    if (!projeto) throw new Error("Nenhum projeto ativo para análise do PGM.");
+    sequenciaOriginal = await projeto.getActiveSequence();
+    if (sequenciaOriginal) {
+      posicaoOriginal = await sequenciaOriginal.getPlayerPosition();
+      selecaoOriginal = await sequenciaOriginal.getSelection();
+    }
+    const raiz = await projeto.getRootItem();
+    const pilha = [raiz];
+    while (pilha.length && !itemPgm) {
+      const item = pilha.pop();
+      try {
+        const clip = premiere.ClipProjectItem.cast(item);
+        if (normalizarCaminho(await clip.getMediaFilePath()) === normalizarCaminho(caminhoPgm)) {
+          itemPgm = clip;
+        }
+      } catch (_) {}
+      if (itemPgm) break;
+      try {
+        const filhos = await premiere.FolderItem.cast(item).getItems();
+        if (filhos?.length) pilha.push(...filhos);
+      } catch (_) {}
+    }
+    if (!itemPgm) throw new Error("O PGM não está importado no projeto ativo; análise nativa ignorada.");
+    const snapshotsMarcadores = await obterMarcadores(itemPgm);
+    marcadoresOriginaisPgm = [...snapshotsMarcadores.itens];
+    snapshotPgmConcluido = true;
+    sequenciaAnalise = await projeto.createSequenceFromMedia(
+      "__analise_cenas_pgm__" + Date.now(), [itemPgm]
+    );
+    const trilha = await sequenciaAnalise.getVideoTrack(0);
+    const clipes = trilha.getTrackItems(premiere.Constants.TrackItemType.CLIP, false);
+    if (!clipes || clipes.length !== 1) throw new Error("A sequência temporária não contém apenas o PGM.");
+    let operacao;
+    const selecaoCriada = premiere.TrackItemSelection.createEmptySelection((selecao) => {
+      if (!selecao.addItem(clipes[0])) throw new Error("Não foi possível selecionar o clipe PGM isolado.");
+      // A chamada começa dentro do callback síncrono: TrackItemSelection não escapa do seu escopo.
+      operacao = premiere.SequenceUtils.performSceneEditDetectionOnSelection(
+        premiere.SequenceUtils.SEQUENCE_OPERATION_CREATEMARKER, selecao
+      );
+    });
+    if (!selecaoCriada || !operacao) throw new Error("Falha ao criar seleção temporária do PGM.");
+    if (!await operacao) throw new Error("O Premiere não concluiu a detecção nativa de cenas.");
+    const marcadoresAnalise = await obterMarcadores(sequenciaAnalise);
+    const marcadoresFonteNovos = await removerMarcadoresNovos(itemPgm, marcadoresOriginaisPgm);
+    const cortesNativos = marcadoresAnalise.itens
+      .map((marcador) => {
+        const inicio = marcador.getStart();
+        return { seconds: Number(inicio?.seconds), ticks: inicio?.ticks || null };
+      })
+      .filter((corte) => Number.isFinite(corte.seconds) && corte.seconds > 0)
+      .sort((a, b) => a.seconds - b.seconds)
+      .filter((corte, indice, lista) => indice === 0 || Math.abs(corte.seconds - lista[indice - 1].seconds) > 1e-6);
+    for (const marcador of marcadoresFonteNovos) {
+      const inicio = marcador.getStart();
+      const seconds = Number(inicio?.seconds);
+      if (Number.isFinite(seconds) && seconds > 0) cortesNativos.push({ seconds, ticks: inicio?.ticks || null });
+    }
+    cortesNativos.sort((a, b) => a.seconds - b.seconds);
+    for (let indice = cortesNativos.length - 1; indice > 0; indice -= 1) {
+      if (Math.abs(cortesNativos[indice].seconds - cortesNativos[indice - 1].seconds) <= 1e-6) {
+        cortesNativos.splice(indice, 1);
+      }
+    }
+    const pontoZero = await sequenciaAnalise.getZeroPoint();
+    const mapa = resultadoNativo = {
+      status: "ok", method: "premiere_uxp_scene_edit_detection",
+      sequence_timebase: await sequenciaAnalise.getTimebase(),
+      sequence_zero_point_ticks: pontoZero?.ticks || null,
+      cuts_seconds: cortesNativos.map((corte) => corte.seconds),
+      cuts_ticks: cortesNativos.map((corte) => corte.ticks),
+    };
+    if (chaveCache) {
+      mapaCenasNativoCache.set(chaveCache, mapa);
+      if (mapaCenasNativoCache.size > 20) mapaCenasNativoCache.delete(mapaCenasNativoCache.keys().next().value);
+    }
+    return mapa;
+  } catch (erro) {
+    console.warn("[Decupagem] Scene Edit Detection indisponível; direção atual por áudio será mantida:", erro);
+    return { status: "unavailable", reason: erro?.message || String(erro), cuts_seconds: [] };
+  } finally {
+    if (itemPgm && projeto && snapshotPgmConcluido) {
+      try { await removerMarcadoresNovos(itemPgm, marcadoresOriginaisPgm); }
+      catch (erro) { falhaLimpeza = true; console.error("[Decupagem] Não foi possível restaurar marcadores adicionados à mídia PGM:", erro); }
+    }
+    if (sequenciaAnalise && projeto) {
+      try { await projeto.deleteSequence(sequenciaAnalise); }
+      catch (erro) { falhaLimpeza = true; console.error("[Decupagem] Não foi possível excluir sequência temporária de análise:", erro); }
+    }
+    if (sequenciaOriginal && projeto) {
+      try {
+        await projeto.setActiveSequence(sequenciaOriginal);
+        if (posicaoOriginal) await sequenciaOriginal.setPlayerPosition(posicaoOriginal);
+        if (selecaoOriginal) await sequenciaOriginal.setSelection(selecaoOriginal);
+      } catch (erro) {
+        falhaLimpeza = true;
+        console.error("[Decupagem] Não foi possível restaurar estado da sequência ativa:", erro);
+      }
+    }
+    if (falhaLimpeza) {
+      if (chaveCache) mapaCenasNativoCache.delete(chaveCache);
+      if (resultadoNativo) {
+        resultadoNativo.status = "unavailable";
+        resultadoNativo.reason = "A limpeza/restauração da análise não foi confirmada.";
+        resultadoNativo.cuts_seconds = [];
+        resultadoNativo.cuts_ticks = [];
+      }
+    }
+  }
+}
 
 /** Envia requisições diretamente ao backend local iniciado em localhost. */
 function backendFetch(url, options = {}) {
@@ -107,6 +286,40 @@ async function importarXmlNoPremiere(xmlPath) {
  * Coleta PGM obrigatório e fontes opcionais, depois aciona o FastAPI.
  * @returns {Promise<void>}
  */
+const PRESETS_DECUPAGEM_UI = { suave: [1000, 450, 200, 250], equilibrada: [600, 300, 120, 180], intensiva: [400, 200, 80, 120] };
+function lerConfiguracaoDecupagem() {
+  const ids = ["silenceMinMs", "desiredPauseMs", "protectBeforeMs", "protectAfterMs", "silenceThresholdDbfs"];
+  const keys = ["silence_min_ms", "desired_pause_ms", "protect_before_ms", "protect_after_ms", "silence_threshold_dbfs"];
+  const values = {}; keys.forEach((key, i) => { values[key] = Number(document.getElementById(ids[i]).value); });
+  // UXP can return a number for input[type=number], unlike a browser DOM.
+  const thresholdText = String(document.getElementById("silenceThresholdDbfs").value ?? "").trim();
+  if (thresholdText === "" || !Number.isFinite(values.silence_threshold_dbfs) || values.silence_threshold_dbfs < -96 || values.silence_threshold_dbfs > 0) {
+    throw new Error("Informe um limite entre -96 e 0 dBFS.");
+  }
+  const result = { preset: document.getElementById("decupagemPreset").value, values };
+  try { localStorage.setItem("decupagemConfig", JSON.stringify(result)); } catch (_) {}
+  return result;
+}
+function restaurarConfiguracaoDecupagem() {
+  const ids = ["silenceMinMs", "desiredPauseMs", "protectBeforeMs", "protectAfterMs", "silenceThresholdDbfs"];
+  const keys = ["silence_min_ms", "desired_pause_ms", "protect_before_ms", "protect_after_ms", "silence_threshold_dbfs"];
+  document.getElementById("decupagemPreset").onchange = () => PRESETS_DECUPAGEM_UI[document.getElementById("decupagemPreset").value].forEach((value, i) => { document.getElementById(ids[i]).value = value; });
+  const toggle = document.getElementById("toggleDecupagemAvancada");
+  if (toggle) toggle.onclick = () => {
+    const advanced = document.getElementById("decupagemAvancada");
+    advanced.hidden = !advanced.hidden;
+    toggle.setAttribute("aria-expanded", String(!advanced.hidden));
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem("decupagemConfig") || "null");
+    if (saved) {
+      document.getElementById("decupagemPreset").value = saved.preset || "equilibrada";
+      keys.forEach((key, i) => { if (saved.values?.[key] != null && Number.isFinite(Number(saved.values[key]))) document.getElementById(ids[i]).value = saved.values[key]; });
+      return;
+    }
+  } catch (_) {}
+}
+
 async function processarAula(fontesSalvas = null) {
   if (corteEmAndamento) return;
   definirCorteEmAndamento(true);
@@ -125,6 +338,7 @@ async function processarAula(fontesSalvas = null) {
     const tipoProjeto = document.getElementById("projectType").value;
     const revisaoEditorial = Boolean(document.getElementById("editorialReview").checked);
     const modoEconomico = Boolean(document.getElementById("economicMode").checked);
+    const configDecupagem = lerConfiguracaoDecupagem();
     const tiposAudio = ["mp4", "mov", "m4a", "mp3", "wav", "aac"];
     if (tipoProjeto === "videocast") {
       const participantes = [];
@@ -144,7 +358,10 @@ async function processarAula(fontesSalvas = null) {
       );
       fontes = {
         pgm_path: pgmPath, project_type: "videocast", editorial_review: revisaoEditorial,
+        decupagem_preset: configDecupagem.preset, silence_config: configDecupagem.values,
+        editorial_notes: document.getElementById("editorialNotes").value.trim(),
         audio_follows_camera: Boolean(document.getElementById("audioFollowsCamera").checked),
+        scene_reference_compare: Boolean(document.getElementById("sceneReferenceCompare")?.checked),
         editorial_mode: modoEconomico ? "economic" : "auto",
         skip_unsynced_sources: true,
         participante_1_path: participantes[0].video,
@@ -162,6 +379,7 @@ async function processarAula(fontesSalvas = null) {
     } else {
       fontes = {
         pgm_path: pgmPath, project_type: "videoaula", editorial_review: revisaoEditorial,
+        decupagem_preset: configDecupagem.preset, silence_config: configDecupagem.values,
         editorial_mode: modoEconomico ? "economic" : "auto",
         skip_unsynced_sources: true,
         camera_1_path: await selecionarFonte("a Câmera 1", false),
@@ -174,11 +392,16 @@ async function processarAula(fontesSalvas = null) {
     }
 
     }
+    if (fontes.project_type === "videocast" && fontes.scene_reference_compare
+        && !fontes.native_scene_map_attempted) {
+      definirStatus("Analisando cortes do PGM em uma sequência temporária; indisponibilidade do Premiere mantém o fluxo atual.");
+      fontes.native_scene_map = await capturarCortesNativosPgm(fontes.pgm_path);
+      fontes.native_scene_map_attempted = true;
+    }
     definirStatus("Sincronizando pelo audio e processando a aula... Aguarde.");
 
     ultimaSolicitacaoDeProcessamento = fontes;
     definirStatus("Corte enviado para a fila com prioridade alta.");
-    mostrarCarregamento("process", "Preparando corte da aula");
     const job = await enfileirarTarefa("process", fontes);
     const dadosDaFila = await aguardarTarefa(job, "Corte da aula");
     console.log("[Decupagem] Resposta da fila:", dadosDaFila);
@@ -250,7 +473,6 @@ async function processarAula(fontesSalvas = null) {
       "Erro: " + (erro && erro.message ? erro.message : String(erro))
     );
   } finally {
-    esconderCarregamento();
     definirCorteEmAndamento(false);
   }
 }
@@ -389,12 +611,28 @@ function mostrarResumoOperacao(titulo, mensagem, dados) {
   if (avisos.length) {
     document.getElementById("operationPopupSummary").textContent += "\n\nAvisos\n" + avisos.join("\n");
   }
+  const silencio = dados.silence_audit;
+  if (silencio) {
+    const preservados = Object.entries(silencio.preservation_reasons || {})
+      .map(([motivo, total]) => motivo.replaceAll("_", " ") + ": " + total).join("; ");
+    document.getElementById("operationPopupSummary").textContent +=
+      "\n\nAuditoria de silêncio (estimativa XML)\n" +
+      "Original: " + silencio.original_seconds + "s | Final estimado: " + silencio.estimated_final_seconds +
+      "s | Proposto como disabled: " + silencio.planned_disabled_seconds + "s; removido automaticamente: 0s\n" +
+      "Identificados: " + silencio.silences_identified + " | Propostas: " + silencio.planned_silence_intervals +
+      " | Pausas reduzidas: " + silencio.pauses_reduced + " | Preservados: " + silencio.preserved_intervals +
+      " | Residuais: " + silencio.residual_silences + "\n" +
+      "Divergência plano/XML: " + silencio.plan_xml_divergence_seconds + "s\n" +
+      "Motivos preservados: " + (preservados || "nenhum") +
+      "\nO áudio renderizado ainda precisa de auditoria. Diagnostico: " + (dados.silence_diagnostic_path || dados.diagnostic_path || "indisponivel");
+  }
   popup.hidden = false;
+  popup.style.display = "flex";
 }
 
 function fecharResumoOperacao() {
   const popup = document.getElementById("operationPopup");
-  if (popup) popup.hidden = true;
+  if (popup) { popup.hidden = true; popup.style.display = "none"; }
 }
 
 function atualizarBotaoCancelar() {
@@ -406,10 +644,7 @@ function atualizarBotaoCancelar() {
 
 async function cancelarTarefaAtual() {
   if (!tarefaCancelavelId) return;
-  const botoes = [
-    document.getElementById("btnCancelarTarefa"),
-    document.getElementById("btnCancelarCarregamento")
-  ].filter(Boolean);
+  const botoes = [document.getElementById("btnCancelarTarefa")].filter(Boolean);
   botoes.forEach((botao) => { botao.disabled = true; });
   try {
     await acaoJob(tarefaCancelavelId, "cancel");
@@ -421,12 +656,95 @@ async function cancelarTarefaAtual() {
   }
 }
 
+function mensagemErroFila(valor) {
+  if (typeof valor === "string") return valor.replace(/\s+/g, " ").trim().slice(0, 240);
+  if (Array.isArray(valor)) return valor.slice(0, 2).map(mensagemErroFila).filter(Boolean).join("; ") || "Detalhes indisponíveis";
+  if (valor && typeof valor === "object") {
+    const humano = valor.detail ?? valor.message ?? valor.msg ?? valor.reason ?? valor.error;
+    const tecnico = valor.code ?? valor.status_code;
+    if (humano != null && humano !== valor) {
+      const texto = mensagemErroFila(humano);
+      return tecnico != null && String(tecnico) !== texto ? texto + " (" + String(tecnico).slice(0, 48) + ")" : texto;
+    }
+    if (tecnico != null) return String(tecnico).slice(0, 120);
+  }
+  return "Detalhes indisponíveis";
+}
+
+function dataLegivelJob(valor) {
+  if (valor == null || valor === "") return "";
+  let data;
+  if (typeof valor === "number" || /^\d+(\.\d+)?$/.test(String(valor))) {
+    let timestamp = Number(valor);
+    if (timestamp < 1e12) timestamp *= 1000;
+    data = new Date(timestamp);
+  } else data = new Date(valor);
+  return Number.isNaN(data.getTime()) ? "" : data.toLocaleString();
+}
+
+function resumoResultadoJob(job) {
+  const valor = job.status === "failed" || job.status === "interrupted" || job.status === "cancelled"
+    ? job.error : job.result;
+  if (typeof valor === "string") return mensagemErroFila(valor);
+  if (!valor || typeof valor !== "object") return "";
+  for (const chave of ["detail", "message", "summary", "status_text"]) {
+    if (valor[chave] != null) return mensagemErroFila(valor[chave]);
+  }
+  return "";
+}
+
+// Controles HTML comuns recebem acabamento FIAP sem o desenho nativo cinza do UXP.
+function prepararBotaoUxP(elemento) {
+  elemento.classList.add("uxp-button");
+  elemento.setAttribute("role", "button");
+  elemento.tabIndex = 0;
+  let desabilitado = false;
+  Object.defineProperty(elemento, "disabled", {
+    configurable: true,
+    get: () => desabilitado,
+    set: (valor) => {
+      desabilitado = Boolean(valor);
+      elemento.setAttribute("aria-disabled", String(desabilitado));
+      elemento.tabIndex = desabilitado ? -1 : 0;
+    },
+  });
+  elemento.disabled = false;
+  elemento.addEventListener("click", (evento) => {
+    if (!elemento.disabled) return;
+    evento.preventDefault();
+    if (typeof evento.stopImmediatePropagation === "function") evento.stopImmediatePropagation();
+  }, true);
+  elemento.addEventListener("keydown", (evento) => {
+    if (elemento.disabled || (evento.key !== "Enter" && evento.key !== " ")) return;
+    evento.preventDefault();
+    if (typeof elemento.onclick === "function") elemento.onclick(evento);
+  });
+  return elemento;
+}
+
+function substituirBotoesNativos() {
+  for (const botao of Array.from(document.querySelectorAll("button"))) {
+    if (!botao.parentNode) continue;
+    const controle = document.createElement("div");
+    for (const atributo of Array.from(botao.attributes)) {
+      if (atributo.name !== "type") controle.setAttribute(atributo.name, atributo.value);
+    }
+    controle.textContent = botao.textContent;
+    prepararBotaoUxP(controle);
+    controle.disabled = botao.disabled;
+    botao.parentNode.replaceChild(controle, botao);
+  }
+}
+
 function textoEstadoJob(job) {
-  const nomes = { queued: "Aguardando", running: "Em execucao", succeeded: "Concluida",
-    failed: "Falhou", interrupted: "Interrompida", cancelled: "Cancelada" };
+  if (job.task === "motion" && job.status === "succeeded" && job.result?.status === "blocked") return "⛔ Bloqueado";
+  if (job.task === "motion" && job.status === "succeeded" && job.result?.status === "partial") return "◐ Concluída parcialmente";
+  if (job.task === "motion" && job.status === "succeeded" && job.result?.status === "completed") return "✓ Concluída";
+  const nomes = { queued: "• Aguardando", running: "● Processando", succeeded: "✓ Concluída",
+    failed: "× Falhou", interrupted: "! Interrompida", cancelled: "− Cancelada" };
   let texto = nomes[job.status] || job.status;
-  if (job.status === "running") texto = "EXECUTANDO AGORA";
-  if (job.status === "queued") texto = "AGUARDANDO" + (job.queue_position === 1 ? " | PROXIMA" : " | depois de " + (job.queue_position - 1) + " tarefa(s)");
+  if (job.status === "queued" && Number.isFinite(job.queue_position)) texto +=
+    job.queue_position === 1 ? " | Próxima" : " | depois de " + Math.max(0, job.queue_position - 1) + " tarefa(s)";
   if (job.cancel_requested) texto += " | cancelamento solicitado";
   if (job.status === "running" && job.progress) {
     const etapa = job.progress.stage || "Processando";
@@ -434,54 +752,165 @@ function textoEstadoJob(job) {
     texto += " | " + etapa + percentual;
   }
   if (job.attempts) texto += " | tentativa " + job.attempts;
-  if (job.error && job.error.detail) texto += " | " + job.error.detail;
+  if (job.error) texto += " | " + mensagemErroFila(job.error) + " | ID " + String(job.id || "").slice(0, 12);
   return texto;
 }
 
 async function acaoJob(id, acao) {
   const resposta = await backendFetch(JOBS_URL + "/" + encodeURIComponent(id) + "/" + acao, { method: "POST" });
-  if (!resposta.ok) throw new Error(await resposta.text());
+  if (!resposta.ok) {
+    let detalhe;
+    try { detalhe = await resposta.json(); } catch (_) { detalhe = null; }
+    throw new Error(detalhe ? mensagemErroFila(detalhe) : "HTTP " + resposta.status);
+  }
   await atualizarCentralDeTarefas();
 }
 
+function renderizarFila(jobs) {
+  const posicaoRolagem = rolagemFilaPorTela[telaAtiva] || {};
+  const ativas = document.getElementById("activeJobs");
+  const historico = document.getElementById("historyJobs");
+  const alternarHistorico = document.getElementById("btnAlternarHistorico");
+  if (!ativas || !historico || !alternarHistorico) return;
+  for (const [elemento, chave] of [[ativas, "active"], [historico, "history"]]) {
+    if (elemento.dataset.scrollPersistente) continue;
+    elemento.dataset.scrollPersistente = "1";
+    elemento.addEventListener("scroll", () => {
+      const posicoes = rolagemFilaPorTela[telaAtiva] || {};
+      posicoes[chave] = elemento.scrollTop;
+      rolagemFilaPorTela[telaAtiva] = posicoes;
+    });
+  }
+  const posicaoAtiva = posicaoRolagem.active == null ? ativas.scrollTop : posicaoRolagem.active;
+  const posicaoHistorico = posicaoRolagem.history == null ? historico.scrollTop : posicaoRolagem.history;
+  const tipo = TAREFAS_POR_TELA[telaAtiva];
+  const tituloFila = document.getElementById("tituloFila");
+  if (tituloFila) tituloFila.textContent = TITULO_FILA_POR_TELA[telaAtiva];
+  const jobsDaTela = tipo ? jobs.filter((job) => job.task === tipo) : [];
+  const idsConhecidos = new Set(jobs.map((job) => String(job.id)));
+  for (const id of elementosJobsPorId.keys()) if (!idsConhecidos.has(id)) elementosJobsPorId.delete(id);
+  const ativos = jobsDaTela.filter((job) => job.status === "running" || job.status === "queued");
+  const anteriores = jobsDaTela.filter((job) => !["running", "queued"].includes(job.status));
+  ativos.sort((a, b) => (a.status === "running" ? 0 : 1) - (b.status === "running" ? 0 : 1) || (a.queue_position || 0) - (b.queue_position || 0));
+  const timestamp = (job) => {
+    const valor = Number(job.finished_at || job.created_at || 0);
+    return Number.isFinite(valor) ? valor : Date.parse(job.finished_at || job.created_at || "") || 0;
+  };
+  anteriores.sort((a, b) => timestamp(b) - timestamp(a));
+  if (!ativos.length) ativas.textContent = tipo ? "Nenhuma tarefa ativa nesta funcionalidade." : "Aprendizado não utiliza a fila de jobs.";
+  if (!anteriores.length) {
+    historico.textContent = tipo ? "Nenhum registro recente nesta funcionalidade." : "Aprendizado não utiliza a fila de jobs.";
+    historico.dataset.emptyMessage = "1";
+  } else if (historico.dataset.emptyMessage) {
+    historico.textContent = "";
+    historico.dataset.emptyMessage = "";
+  }
+  const historicoExpandido = historico.classList.contains("expandida");
+  alternarHistorico.textContent = "Histórico (" + anteriores.length + ") " + (historicoExpandido ? "▾" : "▸");
+  if (!ativos.length) ativas.dataset.emptyMessage = "1";
+  else if (ativas.dataset.emptyMessage) {
+    while (ativas.firstChild) ativas.removeChild(ativas.firstChild);
+    ativas.dataset.emptyMessage = "";
+  }
+  alternarHistorico.setAttribute("aria-expanded", String(historicoExpandido));
+  historico.setAttribute("aria-hidden", String(!historicoExpandido));
+  for (const [grupo, destino] of [[ativos, ativas], [anteriores, historico]]) {
+    const idsEsperados = new Set(grupo.map((job) => String(job.id)));
+    for (const filho of Array.from(destino.children || [])) {
+      if (filho.dataset?.jobId && !idsEsperados.has(filho.dataset.jobId)) destino.removeChild(filho);
+    }
+    let posicao = 0;
+    for (const job of grupo) {
+      const id = String(job.id);
+      const assinatura = JSON.stringify({ task: job.task, status: job.status, title: job.title,
+        queue_position: job.queue_position, progress: job.progress, cancel_requested: job.cancel_requested,
+        attempts: job.attempts, error: job.error, result: job.result,
+        created_at: job.created_at, finished_at: job.finished_at });
+      let registro = elementosJobsPorId.get(id);
+      if (!registro) {
+        registro = { elemento: document.createElement("div"), assinatura: null };
+        registro.elemento.dataset.jobId = id;
+        elementosJobsPorId.set(id, registro);
+      }
+      const item = registro.elemento;
+      if (registro.assinatura !== assinatura) {
+        const outcome = job.task === "motion" && job.status === "succeeded" ? job.result?.status : null;
+        item.className = "job-item " + job.status + (outcome === "blocked" ? " motion-blocked" : outcome === "partial" ? " motion-partial" : "");
+        while (item.firstChild) item.removeChild(item.firstChild);
+        const prefixo = document.createElement("span"); prefixo.className = "job-prefixo";
+        prefixo.textContent = PREFIXO_FILA_POR_TAREFA[job.task] || job.task;
+        const titulo = document.createElement("span"); titulo.className = "job-titulo";
+        titulo.textContent = job.title || ((NOME_TAREFA[job.task] || job.task) + " sem titulo");
+        titulo.title = titulo.textContent;
+        titulo.setAttribute("aria-label", titulo.textContent);
+        const detalhe = document.createElement("span"); detalhe.className = "job-detalhe";
+        detalhe.textContent = textoEstadoJob(job);
+        item.appendChild(prefixo); item.appendChild(titulo); item.appendChild(detalhe);
+        const resultado = resumoResultadoJob(job);
+        if (resultado && resultado !== "Detalhes indisponíveis") {
+          const mensagem = document.createElement("span"); mensagem.className = "job-detalhe job-mensagem";
+          mensagem.textContent = resultado;
+          item.appendChild(mensagem);
+        }
+        const data = dataLegivelJob(job.finished_at || job.created_at);
+        if (data && destino === historico) {
+          const horario = document.createElement("span"); horario.className = "job-data";
+          horario.textContent = data;
+          item.appendChild(horario);
+        }
+        if (job.task === "motion" && job.status === "succeeded" && job.result && job.result.status !== "blocked") {
+          const abrir = prepararBotaoUxP(document.createElement("button"));
+          abrir.textContent = "Ver briefing e exportar arquivos";
+          abrir.onclick = () => mostrarResultadoMotion(job.result, job.id);
+          item.appendChild(abrir);
+        }
+        const motionBlocked = job.task === "motion" && job.status === "succeeded" && job.result?.status === "blocked";
+        if (["queued", "running", "failed", "interrupted", "cancelled"].includes(job.status) || motionBlocked) {
+          const acoes = document.createElement("div"); acoes.className = "job-acoes";
+          const botao = prepararBotaoUxP(document.createElement("div"));
+          const ativo = job.status === "queued" || job.status === "running";
+          botao.textContent = ativo ? (job.status === "running" ? "Solicitar cancelamento" : "Cancelar") : "Repetir";
+          botao.disabled = ativo && Boolean(job.cancel_requested);
+          botao.onclick = () => acaoJob(job.id, ativo ? "cancel" : "retry").catch((erro) => definirStatus("Fila | ID " + String(job.id).slice(0, 12) + ": " + mensagemErroFila(erro.message)));
+          acoes.appendChild(botao);
+          item.appendChild(acoes);
+        }
+        registro.assinatura = assinatura;
+      }
+      const filhoNaPosicao = destino.children[posicao];
+      if (filhoNaPosicao !== item) destino.insertBefore(item, filhoNaPosicao || null);
+      posicao += 1;
+    }
+  }
+  ativas.scrollTop = Number(posicaoAtiva) || 0;
+  historico.scrollTop = Number(posicaoHistorico) || 0;
+  rolagemFilaPorTela[telaAtiva] = { active: ativas.scrollTop, history: historico.scrollTop };
+}
+
 async function atualizarCentralDeTarefas() {
-  const lista = document.getElementById("jobList");
+  const lista = document.getElementById("activeJobs");
   if (!lista || atualizacaoFilaEmAndamento) return;
+  const telaConsultada = telaAtiva;
+  const tipo = TAREFAS_POR_TELA[telaConsultada];
+  if (!tipo) { renderizarFila([]); return; }
   atualizacaoFilaEmAndamento = true;
   try {
-    const resposta = await backendFetch(JOBS_URL + "?active_only=true");
+    const resposta = await backendFetch(JOBS_URL + "?task=" + encodeURIComponent(tipo) + "&limit=500");
     if (!resposta.ok) throw new Error("HTTP " + resposta.status);
     const dados = await resposta.json();
-    while (lista.firstChild) lista.removeChild(lista.firstChild);
-    const jobs = (dados.jobs || []).slice(0, 6);
-    if (!jobs.length) { lista.textContent = "Fila vazia: nenhuma tarefa em andamento ou aguardando."; return; }
-    for (const job of jobs) {
-      const item = document.createElement("div");
-      item.className = "job-item " + job.status;
-      const titulo = document.createElement("span"); titulo.className = "job-titulo";
-      titulo.textContent = job.title || ((NOME_TAREFA[job.task] || job.task) + " sem titulo");
-      const detalhe = document.createElement("span"); detalhe.className = "job-detalhe";
-      detalhe.textContent = textoEstadoJob(job);
-      item.appendChild(titulo); item.appendChild(detalhe);
-      if (job.status === "queued" || job.status === "running" || ["failed", "interrupted", "cancelled"].includes(job.status)) {
-        const acoes = document.createElement("div"); acoes.className = "job-acoes";
-        if (job.status === "queued" || job.status === "running") {
-          const cancelar = document.createElement("button");
-          cancelar.textContent = job.status === "running" ? "Solicitar cancelamento" : "Cancelar";
-          cancelar.disabled = Boolean(job.cancel_requested);
-          cancelar.onclick = () => acaoJob(job.id, "cancel").catch((erro) => definirStatus("Fila: " + erro.message));
-          acoes.append(cancelar);
-        } else {
-          const repetir = document.createElement("button"); repetir.textContent = "Repetir";
-          repetir.onclick = () => acaoJob(job.id, "retry").catch((erro) => definirStatus("Fila: " + erro.message));
-          acoes.append(repetir);
-        }
-        item.appendChild(acoes);
-      }
-      lista.appendChild(item);
+    if (!Array.isArray(dados.jobs)) throw new Error("Resposta da fila sem lista de tarefas.");
+    if (telaConsultada === telaAtiva) {
+      ultimosJobsDaFila = dados.jobs;
+      renderizarFila(ultimosJobsDaFila);
     }
   } catch (erro) {
-    lista.textContent = "Central indisponivel: " + (erro.message || String(erro));
+    lista.textContent = "Central indisponível: " + mensagemErroFila(erro.message);
+    lista.dataset.emptyMessage = "1";
+    const historico = document.getElementById("historyJobs");
+    if (historico) {
+      historico.textContent = "Histórico indisponível; os registros locais não foram apagados.";
+      historico.dataset.emptyMessage = "1";
+    }
   } finally {
     atualizacaoFilaEmAndamento = false;
   }
@@ -490,7 +919,6 @@ async function atualizarCentralDeTarefas() {
 /** Envia uma tarefa pesada e recebe seu identificador persistente na fila. */
 async function enfileirarTarefa(task, payload) {
   let resposta;
-  mostrarCarregamento(task, "Enviando " + (NOME_TAREFA[task] || "tarefa"));
   try {
     resposta = await backendFetch(JOBS_URL, {
       method: "POST",
@@ -498,12 +926,10 @@ async function enfileirarTarefa(task, payload) {
       body: JSON.stringify({ task, payload }),
     });
   } catch (erro) {
-    esconderCarregamento();
     throw new Error("Backend inacessível: " + (erro.message || String(erro)));
   }
   if (!resposta.ok) {
     const detalhe = await resposta.text();
-    esconderCarregamento();
     throw new Error("Não foi possível entrar na fila (HTTP " + resposta.status + "): " + detalhe);
   }
   const job = await resposta.json();
@@ -515,7 +941,6 @@ async function enfileirarTarefa(task, payload) {
 async function aguardarTarefa(job, nome) {
   tarefaCancelavelId = job.id;
   atualizarBotaoCancelar();
-  mostrarCarregamento(job.task, nome);
   try {
     while (true) {
       const resposta = await backendFetch(JOBS_URL + "/" + encodeURIComponent(job.id));
@@ -531,14 +956,18 @@ async function aguardarTarefa(job, nome) {
       await new Promise((resolve) => setTimeout(resolve, 1200));
       continue;
       } else if (atual.status === "running") {
-      definirStatus(nome + " em processamento. As demais tarefas aguardam na fila.");
+      const motionProgress = atual.task === "motion" && atual.progress;
+      definirStatus(motionProgress ? nome + ": " + (motionProgress.stage || "Processando") +
+        (motionProgress.percent == null ? "" : " (" + motionProgress.percent + "%)") :
+        nome + " em processamento. As demais tarefas aguardam na fila.");
       await new Promise((resolve) => setTimeout(resolve, 1200));
       continue;
     } else if (atual.status === "succeeded") {
       return atual.result;
     } else if (atual.status === "failed") {
       const erro = atual.error || {};
-      const falha = new Error(typeof erro.detail === "string" ? erro.detail : "A tarefa falhou (HTTP " + (erro.status_code || 500) + ").");
+      const detalhe = mensagemErroFila(erro.detail);
+      const falha = new Error(detalhe !== "Detalhes indisponíveis" ? detalhe : "A tarefa falhou (HTTP " + (erro.status_code || 500) + ").");
       falha.statusCode = erro.status_code;
       falha.detail = erro.detail;
       throw falha;
@@ -553,7 +982,6 @@ async function aguardarTarefa(job, nome) {
     }
     }
   } finally {
-    esconderCarregamento();
     if (tarefaCancelavelId === job.id) {
       tarefaCancelavelId = null;
       atualizarBotaoCancelar();
@@ -601,7 +1029,7 @@ async function exportarSequenciaAtivaParaAprendizado() {
 function definirCorteEmAndamento(ocupado) {
   corteEmAndamento = ocupado;
   for (const id of ["btnProcessar", "btnProcessarTopo", "btnTentarNovamente", "btnModoEconomico",
-    "projectType", "editorialReview", "economicMode", "audioFollowsCamera"]) {
+    "projectType", "editorialReview", "economicMode", "audioFollowsCamera", "sceneReferenceCompare"]) {
     const elemento = document.getElementById(id);
     if (elemento) elemento.disabled = ocupado;
   }
@@ -617,21 +1045,48 @@ async function tentarNovamente() {
   document.getElementById("editorialReview").checked = fontes.editorial_review;
   document.getElementById("economicMode").checked = fontes.editorial_mode === "economic";
   document.getElementById("audioFollowsCamera").checked = Boolean(fontes.audio_follows_camera);
+  const comparar = document.getElementById("sceneReferenceCompare");
+  if (comparar) comparar.checked = Boolean(fontes.scene_reference_compare);
   atualizarOpcoesVideocast();
   await processarAula(fontes);
 }
 
 function criarTutorial(texto) {
-  const caixa = document.createElement("div");
+  const caixa = document.createElement("section");
   caixa.className = "tutorial";
-  caixa.innerHTML = texto;
+  const alternar = prepararBotaoUxP(document.createElement("div"));
+  alternar.className = "tutorial-toggle";
+  alternar.classList.add("uxp-button");
+  alternar.textContent = "Como usar";
+  alternar.setAttribute("aria-expanded", "false");
+  const conteudo = document.createElement("div");
+  conteudo.className = "tutorial-content";
+  let numero = 0;
+  conteudo.innerHTML = texto.replace(/^<strong>Como usar<\/strong>/, "")
+    .replace(/<ol>/g, '<div class="tutorial-lista">').replace(/<\/ol>/g, "</div>")
+    .replace(/<li>/g, () => '<div class="tutorial-item"><span class="tutorial-numero">' + (++numero) + '.</span><span>')
+    .replace(/<\/li>/g, "</span></div>");
+  alternar.onclick = () => {
+    const expandido = !caixa.classList.contains("expandida");
+    caixa.classList.toggle("expandida", expandido);
+    alternar.setAttribute("aria-expanded", String(expandido));
+  };
+  caixa.appendChild(alternar);
+  caixa.appendChild(conteudo);
   return caixa;
 }
 
 function atualizarOpcoesVideocast() {
   const opcao = document.getElementById("audioFollowsCameraOption");
+  const compararOpcao = document.getElementById("sceneReferenceCompareOption");
+  const direcaoEditorial = document.getElementById("videocastEditorialNotes");
   const tipo = document.getElementById("projectType").value;
   if (opcao) opcao.classList.toggle("visivel", tipo === "videocast");
+  if (compararOpcao) compararOpcao.classList.toggle("visivel", tipo === "videocast");
+  if (direcaoEditorial) {
+    direcaoEditorial.hidden = tipo !== "videocast";
+    direcaoEditorial.style.display = tipo === "videocast" ? "block" : "none";
+  }
   const tipoAprendizado = document.getElementById("learningProjectType");
   if (tipoAprendizado) tipoAprendizado.value = tipo;
   atualizarContextoAprendizado();
@@ -646,27 +1101,148 @@ function atualizarContextoAprendizado() {
     : "Este registro fica isolado para videoaula: cortes, ritmo, clareza didática, tela e recursos de aula. Não será usado para escolhas de câmera de videocast.";
 }
 
-function configurarAbas() {
-  if (document.querySelector(".abas")) return;
-  const definicoes = [
-    { id: "cortar", titulo: "1. Cortar", tutorial: "<strong>Como usar</strong><ol><li>Escolha se é vídeo-aula ou videocast.</li><li>Ative a revisão por IA para avaliar erros, retakes e bastidores.</li><li>Selecione as fontes ao processar. O resultado abre em uma nova sequência no Premiere.</li></ol>" },
-    { id: "abertura", titulo: "2. Abertura", tutorial: "<strong>Como usar</strong><ol><li>Com o videocast finalizado, escolha seu render completo.</li><li>A ferramenta encontra falas fortes em partes distintas da conversa.</li><li>Importe a sequência curta e ajuste as escolhas editoriais finais.</li></ol>" },
-    { id: "letterings", titulo: "3. Letterings", tutorial: "<strong>Como usar</strong><ol><li>Finalize os cortes e deixe a sequência revisada ativa.</li><li>Informe o contexto do curso e selecione o render completo dessa sequência, desde o início.</li><li>Revise as sugestões de até quatro palavras e as siglas nos marcadores.</li></ol>" },
-    { id: "aprender", titulo: "4. Aprender", tutorial: "<strong>Como usar</strong><ol><li>Deixe ativa a sequência final; o painel exporta o XML automaticamente.</li><li>Selecione o XML inicial criado pela IA e confirme os motivos de cada alteração.</li><li>Reserve algumas edições para avaliação; elas não servem como referência.</li></ol>" },
-    { id: "auditar", titulo: "5. Auditar", tutorial: "<strong>Como usar</strong><ol><li>Finalize sua edição e deixe a sequência ativa.</li><li>Selecione o render/proxy final da sequência.</li><li>Revise os marcadores coloridos: vermelho para jump cut, e cores distintas para áudio, imagem, continuidade e conteúdo.</li></ol>" },
+function formatarMedidaAudio(valor, unidade) {
+  const numero = Number(valor);
+  return valor === null || valor === undefined || valor === "" || !Number.isFinite(numero)
+    ? "indisponível" : numero.toFixed(2) + " " + unidade;
+}
+
+async function nivelarAudioSelecionado() {
+  const resultado = document.getElementById("audioLevelingResult");
+  resultado.textContent = "";
+  const caminho = await selecionarFonte("o áudio de diálogo ou render de diálogo da timeline", true,
+    ["wav", "aif", "aiff", "flac", "mp3", "m4a", "mp4", "mov"]);
+  if (!caminho) return;
+  const modo = document.getElementById("audioMode").value;
+  const dados = await aguardarTarefa(await enfileirarTarefa("audio_leveling", {
+    source_path: caminho, mode: modo, preset: "graduacao",
+    start_seconds: null, end_seconds: null, custom: null
+  }), "Nivelamento de áudio");
+  const antes = dados.before || {};
+  const depois = dados.after || {};
+  const linhas = [
+    "Arquivo: " + caminho,
+    "Modo: " + modo + " | cache: " + (dados.cache_hit ? "hit" : "miss"),
+    "LUFS integrado: " + formatarMedidaAudio(antes.integrated_lufs, "LUFS") + " → " + formatarMedidaAudio(depois.integrated_lufs, "LUFS"),
+    "True peak: " + formatarMedidaAudio(antes.true_peak_dbtp, "dBTP") + " → " + formatarMedidaAudio(depois.true_peak_dbtp, "dBTP"),
+    "LRA: " + formatarMedidaAudio(antes.lra_lu, "LU") + " → " + formatarMedidaAudio(depois.lra_lu, "LU"),
+    "RMS: " + formatarMedidaAudio(antes.rms_dbfs, "dBFS") + " → " + formatarMedidaAudio(depois.rms_dbfs, "dBFS"),
+    "Variação short-term: " + formatarMedidaAudio(antes.short_term_range_lufs, "LU") + " → " + formatarMedidaAudio(depois.short_term_range_lufs, "LU"),
+    "Variação RMS nas janelas com voz: " + formatarMedidaAudio(antes.speech_rms_spread_db, "dB") + " → " + formatarMedidaAudio(depois.speech_rms_spread_db, "dB"),
+    "Possível clipping / amostras próximas do limite: " + (antes.clipped_samples ?? "indisponível") + " → " + (depois.clipped_samples ?? "indisponível"),
+    "Duração: " + formatarMedidaAudio(antes.duration_seconds, "s") + " → " + formatarMedidaAudio(depois.duration_seconds, "s"),
+    "Diferença em amostras: " + (dados.sample_delta ?? "não aplicável"),
+    "Processamento: " + formatarMedidaAudio(dados.processing_seconds, "s")
   ];
+  if (dados.output_path) linhas.push("WAV validado: " + dados.output_path);
+  if (antes.clipped_samples > 0) linhas.push("Aviso: há amostras próximas do limite; confirme clipping por escuta/forma de onda. Sinal já perdido não é restaurado.");
+  linhas.push("Nenhuma alteração foi feita na timeline. Posicione manualmente o WAV e desative o áudio original do mesmo diálogo.");
+  resultado.textContent = linhas.join("\n");
+  definirStatus(modo === "analyze" ? "Análise de áudio concluída." : "WAV tratado e medido. Aplicação na timeline pendente de revisão manual.");
+  if (!dados.output_path) return;
+  const importar = confirm("Deseja importar o WAV tratado para o bin do projeto ativo? Isso NÃO o coloca na timeline.");
+  if (!importar) return;
+  const premiere = require("premierepro");
+  const projeto = await premiere.Project.getActiveProject();
+  if (!projeto) throw new Error("Sem projeto ativo; o WAV foi salvo, mas não importado.");
+  const bin = await projeto.getInsertionBin();
+  const importado = await projeto.importFiles([dados.output_path], false, bin, false);
+  if (!importado) throw new Error("O Premiere não confirmou a importação. O WAV continua salvo em " + dados.output_path);
+  definirStatus("WAV importado no projeto. Aplicação na timeline e desligamento do original continuam manuais.");
+}
+
+function configurarAbas() {
+  if (document.querySelector("#workflowNav")) return;
+  const definicoes = [
+    { id: "cortar", titulo: "Decupagem", icon: "cut", tutorial: "<strong>Como usar</strong><ol><li>Escolha se é vídeo-aula ou videocast.</li><li>Ative a revisão por IA para avaliar erros, retakes e bastidores.</li><li>Selecione as fontes ao processar. O resultado abre em uma nova sequência no Premiere.</li></ol>" },
+    { id: "abertura", titulo: "Abertura de videocast", icon: "film", tutorial: "<strong>Como usar</strong><ol><li>Com o videocast finalizado, escolha seu render completo.</li><li>A ferramenta encontra falas fortes em partes distintas da conversa.</li><li>Importe a sequência curta e ajuste as escolhas editoriais finais.</li></ol>" },
+    { id: "letterings", titulo: "Letterings", icon: "type", tutorial: "<strong>Como usar</strong><ol><li>Finalize os cortes e deixe a sequência revisada ativa.</li><li>Informe o contexto e selecione um render completo da sequência final, desde o início e sem alterar os tempos.</li><li>As indicações têm até quatro palavras; siglas recebem indicação a cada menção. Revise os marcadores e confira visualmente slides e textos já presentes na imagem.</li><li>Você pode continuar editando outras sequências enquanto a análise roda; os marcadores serão inseridos na sequência selecionada ao final.</li></ol>" },
+    { id: "motion", titulo: "Briefing para Motion", icon: "clapper", tutorial: "<strong>Como usar</strong><ol><li>Selecione o XML e o MP4 finais. Confirme a correspondência somente se o vídeo for a exportação completa da sequência.</li><li>Transcrição e PDF/PPTX são opcionais. Cancele a seleção da transcrição para procurar cache compatível. Declare a base zero somente para transcrição do MP4 final.</li><li>Confira os itens REVISAR, os timecodes e as páginas candidatas no vídeo. Salve os artefatos pelo resultado ou histórico.</li><li>Para usar o legado, desmarque a integração aprimorada e informe o nome da mídia de tela e a transcrição.</li></ol>" },
+    { id: "audio", titulo: "Nivelamento de áudio", icon: "audio", tutorial: "<strong>Como usar</strong><ol><li>Selecione somente o áudio de diálogo, sem músicas, efeitos ou ambiências.</li><li>Se houver cortes ou efeitos na timeline, exporte antes um WAV do diálogo editado. O arquivo inteiro será processado com o perfil padrão.</li><li>Confira o diagnóstico e importe opcionalmente o novo WAV; o original não é substituído e a aplicação na timeline é manual.</li></ol>" },
+    { id: "auditar", titulo: "Auditoria", icon: "shield", tutorial: "<strong>Como usar</strong><ol><li>Finalize sua edição e deixe a sequência ativa.</li><li>Selecione o render/proxy final da sequência.</li><li>Revise os marcadores coloridos: vermelho para jump cut, e cores distintas para áudio, imagem, continuidade e conteúdo.</li></ol>" },
+    { id: "aprender", titulo: "Aprendizado", icon: "brain", tutorial: "<strong>Como usar</strong><ol><li>Selecione os XMLs originais da IA e o XML exportado da sequência final.</li><li>As diferenças e categorias opcionais são registradas automaticamente. O envio agregado ao cloud ocorre em segundo plano quando configurado.</li><li>Registros pendentes permanecem locais até uma nova tentativa; nenhuma regra editorial é promovida diretamente para produção.</li></ol>" },
+  ];
+  const sidebar = document.getElementById("workflowSidebar");
+  const shell = document.getElementById("appShell");
+  if (!sidebar || !shell) return;
+  const caminhoIcone = (nome, ativo) => "assets/nav_" + nome + (ativo ? "_active" : "") + ".png";
+  const ativarPorTeclado = (elemento, acao) => {
+    elemento.onkeydown = (evento) => {
+      if (evento.key !== "Enter" && evento.key !== " ") return;
+      if (typeof evento.preventDefault === "function") evento.preventDefault();
+      acao();
+    };
+  };
+  const criarIcone = (nome, ativo) => {
+    const icone = document.createElement("span");
+    icone.className = "nav-icon";
+    const imagem = document.createElement("img");
+    imagem.setAttribute("src", caminhoIcone(nome, ativo));
+    imagem.setAttribute("width", "20");
+    imagem.setAttribute("height", "20");
+    imagem.setAttribute("alt", "");
+    imagem.style.display = "block";
+    imagem.style.width = "20px";
+    imagem.style.height = "20px";
+    imagem.style.opacity = "1";
+    imagem.style.visibility = "visible";
+    imagem.onerror = () => console.error("[Decupagem] Ícone PNG não carregado:", imagem.getAttribute("src"));
+    icone.appendChild(imagem);
+    return icone;
+  };
   const navegacao = document.createElement("nav");
-  navegacao.className = "abas";
+  navegacao.id = "workflowNav";
   navegacao.setAttribute("aria-label", "Áreas do painel");
+  let ativo = "cortar";
+  const alternarMenu = (recolher) => {
+    sidebar.classList.toggle("recolhida", recolher);
+    shell.classList.toggle("menu-expandido", !recolher);
+    controle.setAttribute("aria-expanded", String(!recolher));
+    controle.setAttribute("aria-label", recolher ? "Expandir menu" : "Recolher menu");
+    controle.title = recolher ? "Expandir menu" : "Recolher menu";
+  };
   const mostrar = (id) => {
-    for (const painel of document.querySelectorAll(".tab-panel")) painel.hidden = painel.dataset.tab !== id;
-    for (const aba of navegacao.querySelectorAll(".aba")) {
+    const telaAnterior = telaAtiva;
+    const ativosFilaAtual = document.getElementById("activeJobs");
+    const historicoFilaAtual = document.getElementById("historyJobs");
+    if (ativosFilaAtual || historicoFilaAtual) rolagemFilaPorTela[telaAtiva] = {
+      active: ativosFilaAtual ? ativosFilaAtual.scrollTop : 0,
+      history: historicoFilaAtual ? historicoFilaAtual.scrollTop : 0,
+    };
+    ativo = id;
+    telaAtiva = id;
+    for (const painel of document.querySelectorAll(".tab-panel")) {
+      const inativo = painel.dataset.tab !== id;
+      painel.classList.toggle("inativa", inativo);
+      painel.style.display = inativo ? "none" : "block";
+      painel.hidden = inativo;
+    }
+    for (const aba of navegacao.querySelectorAll(".nav-item")) {
       const ativa = aba.dataset.tab === id;
       aba.classList.toggle("ativa", ativa);
-      aba.setAttribute("aria-selected", String(ativa));
+      aba.setAttribute("aria-current", ativa ? "page" : "false");
+      const imagemIcone = aba.children[0] && aba.children[0].children[0];
+      if (imagemIcone) imagemIcone.setAttribute("src", caminhoIcone(aba.dataset.icon, ativa));
     }
+    if (typeof renderizarFila === "function" && typeof ultimosJobsDaFila !== "undefined") renderizarFila(ultimosJobsDaFila);
+    if (telaAnterior !== id) atualizarCentralDeTarefas();
   };
-  definicoes.forEach((definicao, indice) => {
+  const controle = document.createElement("div");
+  controle.className = "nav-toggle";
+  controle.setAttribute("role", "button");
+  controle.setAttribute("tabindex", "0");
+  const iconeMenu = criarIcone("menu");
+  const textoMenu = document.createElement("span");
+  textoMenu.className = "nav-label";
+  textoMenu.textContent = "Menu";
+  controle.appendChild(iconeMenu);
+  controle.appendChild(textoMenu);
+  const alternarMenuPorAcao = () => alternarMenu(!sidebar.classList.contains("recolhida"));
+  controle.onclick = alternarMenuPorAcao;
+  ativarPorTeclado(controle, alternarMenuPorAcao);
+  alternarMenu(typeof window !== "undefined" && window.innerWidth <= 480);
+  sidebar.appendChild(controle);
+  definicoes.forEach((definicao) => {
     const painel = document.querySelector('main.painel > section.bloco[data-workflow="' + definicao.id + '"]');
     if (!painel) {
       console.error("Painel ausente para o fluxo: " + definicao.id);
@@ -674,19 +1250,37 @@ function configurarAbas() {
     }
     painel.classList.add("tab-panel");
     painel.dataset.tab = definicao.id;
-    painel.hidden = indice !== 0;
+    const inativo = definicao.id !== ativo;
+    painel.classList.toggle("inativa", inativo);
+    painel.style.display = inativo ? "none" : "block";
+    painel.hidden = inativo;
     painel.insertBefore(criarTutorial(definicao.tutorial), painel.children[2] || null);
-    const aba = document.createElement("button");
-    aba.type = "button";
-    aba.className = "aba" + (indice === 0 ? " ativa" : "");
+    const aba = document.createElement("div");
+    aba.className = "nav-item" + (definicao.id === ativo ? " ativa" : "");
+    aba.setAttribute("role", "button");
+    aba.setAttribute("tabindex", "0");
     aba.dataset.tab = definicao.id;
-    aba.textContent = definicao.titulo;
-    aba.setAttribute("aria-selected", String(indice === 0));
-    aba.onclick = () => mostrar(definicao.id);
+    aba.dataset.icon = definicao.icon;
+    aba.title = definicao.titulo;
+    aba.setAttribute("aria-label", definicao.titulo);
+    aba.setAttribute("aria-current", definicao.id === ativo ? "page" : "false");
+    const icone = criarIcone(definicao.icon, definicao.id === ativo);
+    const texto = document.createElement("span");
+    texto.className = "nav-label";
+    texto.textContent = definicao.titulo;
+    aba.appendChild(icone);
+    aba.appendChild(texto);
+    const selecionarAba = () => {
+      if (sidebar.classList.contains("recolhida")) { alternarMenu(false); return; }
+      mostrar(definicao.id);
+      alternarMenu(true);
+    };
+    aba.onclick = selecionarAba;
+    ativarPorTeclado(aba, selecionarAba);
     navegacao.appendChild(aba);
   });
-  const cabecalho = document.querySelector(".cabecalho");
-  cabecalho.insertAdjacentElement("afterend", navegacao);
+  sidebar.appendChild(navegacao);
+  mostrar(ativo);
 }
 
 async function processarUltimaNoModoEconomico() {
@@ -717,17 +1311,34 @@ async function concluirProcessamento(dados) {
   ).join("; ");
   const modeloCortes = (dados.ai_models && dados.ai_models.cuts) || "modelo configurado";
   const ignoradas = (dados.skipped_sources || []).map((fonte) => fonte.source).join(", ");
+  const comparativo = dados.scene_visual_comparison;
+  const resumoComparativo = comparativo
+    ? comparativo.status === "ok"
+      ? " | Comparativo (não aplicado): " + (comparativo.cuts_seconds || []).length + " cortes, " +
+        (comparativo.shots || []).filter((shot) => !shot.camera).length + " planos sem câmera identificada, " +
+        (comparativo.divergences || []).length + " divergências; relatório: " + (dados.diagnostic_path || "diagnóstico")
+      : " | Comparativo visual indisponível; direção por áudio mantida: " +
+        (comparativo.reason || "verifique o diagnóstico")
+    : "";
   const tempos = dados.performance_seconds || {};
+  const auditoriaSilencios = dados.silence_audit || {};
+  const resumoSilencios = auditoriaSilencios.audit_basis
+    ? " | Silêncio estimado pelo XML: " + auditoriaSilencios.original_seconds + "s → " +
+      auditoriaSilencios.estimated_final_seconds + "s; proposto disabled: " + auditoriaSilencios.planned_disabled_seconds + "s; " +
+      auditoriaSilencios.planned_silence_intervals + " propostas; residual " + auditoriaSilencios.residual_silences +
+      "; divergência plano/XML " + auditoriaSilencios.plan_xml_divergence_seconds + "s. Render final não auditado."
+    : "";
   const resumoTempo = tempos.total ? " | Tempo: " + Math.round(tempos.total) + "s" +
     (tempos.transcription ? " (transcrição " + Math.round(tempos.transcription - (tempos.audio_sync || 0)) + "s" : "") +
     (tempos.editorial_analysis ? ", IA " + Math.round(tempos.editorial_analysis - (tempos.transcription || 0)) + "s)" : ")") : "";
-  definirStatus("Sucesso! Timeline importada. " + resumo +
+  definirStatus("Cortes sugeridos importados como clipes desativados; a sequencia mantem duracao e sincronismo. " + resumo +
     (ignoradas ? " | Fontes ignoradas por falta de sincronizacao: " + ignoradas : "") +
     " | IA dos cortes: " + modeloCortes +
     (dados.editorial_mode_used === "economic" ? " (modo econômico)" : "") +
     " | Trechos com marcador REVISAR: " + (dados.review_count || 0) + resumoTempo +
+     resumoComparativo + resumoSilencios +
     (resumoOperacao(dados) ? " | " + resumoOperacao(dados) : ""));
-  mostrarResumoOperacao("Corte concluído", "A timeline foi importada no Premiere.", dados);
+  mostrarResumoOperacao("Corte conclu\u00eddo", "Sugestoes importadas como clipes desativados. Revise os marcadores CORTE e REVISAR; voce decide quais aplicar no Premiere.", dados);
 }
 
 /** Aplica uma cor por categoria às tags de corte da sequência recém-importada. */
@@ -778,29 +1389,126 @@ async function gerarBriefingMotion() {
   if (botao && botao.disabled) return;
   const campoMidia = document.getElementById("motionScreenMedia");
   const midiaTela = String(campoMidia && campoMidia.value || "").trim();
-  if (!midiaTela) throw new Error("Informe parte do nome da mídia de tela como aparece no XML final.");
+  const enhanced = Boolean(document.getElementById("motionEnhanced")?.checked);
+  const confirmExport = Boolean(document.getElementById("motionConfirmExport")?.checked);
+  const confirmTranscript = Boolean(document.getElementById("motionConfirmTranscript")?.checked);
+  const confirmTranscriptSequence = Boolean(document.getElementById("motionConfirmTranscriptSequence")?.checked);
+  if (!enhanced && !midiaTela) throw new Error("No legado, informe parte do nome da mídia de tela como aparece no XML final.");
   if (botao) botao.disabled = true;
   try {
     const xml = await selecionarFonte("o XML exportado da sequência final", true, ["xml"]);
     if (!xml) return;
-    const transcricao = await selecionarFonte("a transcrição temporal (JSON, SRT ou VTT)", true, ["json", "srt", "vtt"]);
-    if (!transcricao) return;
-    const pdf = await selecionarFonte("o PDF dos slides da aula", true, ["pdf"]);
-    if (!pdf) return;
-    definirStatus("Lendo XML, transcrição e PDF localmente para preparar o briefing de motion...");
-    const dados = await (await filaComoResposta("motion", {
-      revised_xml_path: xml, transcript_path: transcricao, slides_path: pdf,
+    const mp4 = enhanced ? await selecionarFonte("o MP4 final correspondente ao XML (Cancelar para briefing textual)", false, ["mp4"]) : null;
+    const transcricao = await selecionarFonte("a transcrição temporal (Cancelar para buscar cache no aprimorado)", !enhanced, ["json", "srt", "vtt"]);
+    if (!enhanced && !transcricao) return;
+    const slides = await selecionarFonte("o PDF/PPTX dos slides da aula (Cancelar para continuar sem slides)", false, ["pdf", "pptx"]);
+    definirStatus("Lendo XML e transcrição" + (slides ? " com o material de slides" : " sem material de slides") + " para preparar o briefing de motion...");
+    const job = await enfileirarTarefa("motion", {
+      revised_xml_path: xml, transcript_path: transcricao, slides_path: slides,
       screen_media_hint: midiaTela,
-    }, "Briefing para Motion")).json();
-    const mensagem = "Briefing pronto: " + dados.events + " momento(s), " +
-      dados.high_confidence_events + " com alta confiança.\n\nMarkdown: " + dados.briefing_path +
-      "\nCSV: " + dados.csv_path + "\nJSON para anexar ao chat: " + dados.json_path +
-      "\nPrompt para chat: " + dados.prompt_path;
-    definirStatus(mensagem);
-    mostrarResumoOperacao("Briefing para Motion concluído", mensagem, dados);
+      enhanced, final_mp4_path: mp4, confirm_sequence_export: confirmExport,
+      confirm_transcript_final: confirmTranscript,
+      confirm_transcript_sequence: confirmTranscriptSequence,
+    }, "Briefing para Motion");
+    const dados = await aguardarTarefa(job, "Briefing para Motion");
+    mostrarResultadoMotion(dados, job.id);
+    definirStatus(dados.summary || "Briefing legado concluído.");
   } finally {
     if (botao) botao.disabled = false;
   }
+}
+
+function mostrarResultadoMotion(dados, jobId) {
+  const panel = document.getElementById("motionResult");
+  if (!panel) return;
+  panel.textContent = "";
+  const heading = document.createElement("p");
+  heading.textContent = dados.summary || "Briefing legado — sem evidências do MP4.";
+  panel.appendChild(heading);
+  if (dados.status === "blocked") heading.style.color = "#ff6b6b";
+  else if (dados.status === "partial") heading.style.color = "#ffca70";
+  else if (dados.status === "completed") heading.style.color = "#61c9a8";
+  if (dados.evidence_status) {
+    const statusNames = {
+      declared_by_editor_and_xml_fingerprint_checked: "declarada pelo editor; hash XML compatível",
+      provided_text_available: "texto disponível; slide não confirmado visualmente",
+      not_provided: "não fornecido", unreadable: "não foi possível ler",
+      not_provided_or_unreadable: "ausente ou ilegível", unavailable: "indisponível",
+      unavailable_or_incompatible: "indisponível ou incompatível", compatible: "compatível",
+      confirmed: "confirmado pelas verificações temporais", inconclusive: "não validado",
+      not_provided: "não fornecido", review: "revisão necessária",
+    };
+    const labels = { transcript_sequence: "Transcrição/XML", xml_mp4: "MP4/XML", slides: "PDF/PPTX", source_media_mapping: "Mapeamento de mídia-fonte" };
+    const box = document.createElement("div"); box.style.padding = "5px 9px"; box.style.margin = "6px 0";
+    for (const [key, label] of Object.entries(labels)) {
+      if (dados.evidence_status[key] == null) continue;
+      const line = document.createElement("p");
+      line.textContent = label + ": " + (statusNames[dados.evidence_status[key]] || String(dados.evidence_status[key]));
+      box.appendChild(line);
+    }
+    panel.appendChild(box);
+  }
+  const warnings = dados.warnings || [];
+  for (const [title, items, color] of [
+    ["Bloqueios", warnings.filter(x => String(x).startsWith("ERRO impeditivo")), "#ff7777"],
+    ["Avisos", warnings.filter(x => !String(x).startsWith("ERRO impeditivo")), "#ffca70"],
+  ]) {
+    if (!items.length) continue;
+    const group = document.createElement("div");
+    group.style.borderLeft = "3px solid " + color;
+    group.style.padding = "6px 9px";
+    group.style.margin = "8px 0";
+    const label = document.createElement("strong"); label.textContent = title; group.appendChild(label);
+    for (const warning of items) { const line = document.createElement("p"); line.textContent = warning; group.appendChild(line); }
+    panel.appendChild(group);
+  }
+  for (const [kind, key, label] of [["markdown", "briefing_path", "Markdown"], ["csv", "csv_path", "CSV"], ["json", "json_path", "JSON técnico"], ["editorial", "editorial_package_path", "Pacote editorial"], ["prompt", "prompt_path", "Prompt local"]]) {
+    if (!dados[key]) continue;
+    const button = prepararBotaoUxP(document.createElement("button"));
+    button.textContent = "Salvar cópia: " + label;
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        const response = await backendFetch(JOBS_URL + "/" + encodeURIComponent(jobId) + "/motion-artifacts/" + kind);
+        if (!response.ok) throw new Error("Artefato indisponível (HTTP " + response.status + ").");
+        const content = await response.text();
+        const name = String(dados[key]).split(/[\\/]/).pop();
+        const file = await localFileSystem.getFileForSaving(name);
+        if (file) { await file.write(content); definirStatus("Arquivo salvo: " + file.nativePath); }
+      } catch (error) { definirStatus("Briefing: " + error.message); }
+      finally { button.disabled = false; }
+    };
+    panel.appendChild(button);
+    const path = document.createElement("p"); path.textContent = dados[key]; panel.appendChild(path);
+  }
+  // Render in batches so long courses do not stall the UXP panel.
+  const entries = dados.event_details || [];
+  let index = 0;
+  const more = prepararBotaoUxP(document.createElement("button"));
+  more.textContent = "Mostrar próximas entradas";
+  function appendBatch() {
+    for (const event of entries.slice(index, index + 30)) {
+      const card = document.createElement("div");
+      card.style.borderLeft = "3px solid " + (event.status === "REVISAR" ? "#ffca70" : "#61c9a8");
+      card.style.padding = "8px";
+      card.style.marginBottom = "8px";
+      card.textContent = event.status + " · " + event.timecode_start + " → " + event.timecode_end +
+        (event.editorial_category ? " · " + event.editorial_category : "") +
+        "\nFala: " + (event.speech || "sem fala alinhada") +
+        (event.speakers && event.speakers.length ? "\nFalante: " + event.speakers.join(", ") : "") +
+        "\nPágina candidata: " + (event.slide_number || "não identificada") +
+        "\nInstrução: " + event.instruction + "\nEvidência: " + event.evidence +
+        (event.review_reason ? "\nMotivo para revisão: " + event.review_reason : "") +
+        (event.slide_review_reason ? "\nPágina candidata: " + event.slide_review_reason : "");
+      panel.appendChild(card);
+    }
+    index += 30;
+    more.hidden = index >= entries.length;
+    panel.appendChild(more);
+  }
+  more.onclick = appendBatch;
+  more.hidden = entries.length === 0;
+  if (entries.length) appendBatch();
 }
 
 /**
@@ -817,6 +1525,19 @@ async function aplicarCortesDesativadosNaSequenciaAtiva() {
     const projeto = await premiere.Project.getActiveProject();
     const sequencia = projeto && await projeto.getActiveSequence();
     if (!sequencia) throw new Error("Deixe ativa a sequência em que deseja aplicar os cortes.");
+    const marcadores = await premiere.Markers.getMarkers(sequencia);
+    const intervalosDeCorte = (await marcadores.getMarkers() || [])
+      .filter((marker) => String(marker.getName() || "").startsWith("CORTE: "))
+      .map((marker) => ({ start: marker.getStart().seconds, end: marker.getStart().seconds + marker.getDuration().seconds }))
+      .filter((intervalo) => intervalo.end > intervalo.start)
+      .sort((a, b) => a.start - b.start)
+      .reduce((merged, intervalo) => {
+        const last = merged[merged.length - 1];
+        if (last && intervalo.start <= last.end + 1e-7) last.end = Math.max(last.end, intervalo.end);
+        else merged.push({ ...intervalo });
+        return merged;
+      }, []);
+    if (!intervalosDeCorte.length) throw new Error("A sequência não tem marcadores CORTE para distinguir remoções de ângulos inativos.");
     const tipoClipe = premiere.Constants && premiere.Constants.TrackItemType
       ? premiere.Constants.TrackItemType.CLIP : 1;
     const desativados = [];
@@ -829,7 +1550,10 @@ async function aplicarCortesDesativadosNaSequenciaAtiva() {
         const trilha = await obterTrilha.call(sequencia, indice);
         const clipes = await trilha.getTrackItems(tipoClipe, false);
         for (const clipe of clipes || []) {
-          if (await clipe.isDisabled()) desativados.push(clipe);
+          if (!(await clipe.isDisabled())) continue;
+          const inicio = (await clipe.getStartTime()).seconds;
+          const fim = (await clipe.getEndTime()).seconds;
+          if (intervalosDeCorte.some((intervalo) => inicio >= intervalo.start - 1e-7 && fim <= intervalo.end + 1e-7)) desativados.push(clipe);
         }
       }
     }
@@ -850,8 +1574,8 @@ async function aplicarCortesDesativadosNaSequenciaAtiva() {
     // VIDEO alinhava somente pela grade de video; em uma sequencia gerada pelo
     // painel isso podia deixar lacunas nas faixas de audio. ANY faz o Extract
     // considerar juntos todos os itens selecionados de video e audio.
-    const tipoMidia = (premiere.Constants && premiere.Constants.MediaType &&
-      (premiere.Constants.MediaType.ANY || premiere.Constants.MediaType.VIDEO)) || 0;
+    const tipoMidia = premiere.Constants && premiere.Constants.MediaType
+      ? (premiere.Constants.MediaType.ANY ?? premiere.Constants.MediaType.VIDEO ?? 0) : 0;
     let aplicado = false;
     projeto.lockedAccess(() => {
       projeto.executeTransaction((transacao) => {
@@ -987,7 +1711,7 @@ async function registrarAprendizado() {
         diagnostic_path: sugeridos.length === 1 && sugeridos[0] === ultimoXmlGeradoPath ? ultimoDiagnosticoPath : null,
         general_feedback: geral,
         general_note: document.getElementById("generalFeedbackNote").value,
-        dataset_role: document.getElementById("learningDatasetRole").value,
+        dataset_role: "reference",
       }),
     });
     const dados = await resposta.json();
@@ -1004,14 +1728,36 @@ async function registrarAprendizado() {
         ? " " + resumoAprendizado.examples_saved + " exemplo(s) com contexto salvo(s)."
         : " Diagnóstico original não encontrado; foram salvas apenas as métricas.")
     );
-    await carregarBanco(resumoAprendizado.feedback_id);
-    await abrirFeedback();
     const resultado = document.getElementById("learningResult");
     resultado.hidden = false;
+    resultado.style.display = "block";
+    resultado.dataset.learningId = String(resumoAprendizado.feedback_id || "");
+    const cloud = dados.cloud_sync || {};
+    const estadoCloud = cloud.benchmark_reserved ? "Reservado localmente." :
+      !cloud.queued ? "Envio cloud não confirmado; confira o registro local." :
+      !cloud.status?.enabled || !cloud.status?.configured
+        ? "Aprendizado salvo localmente; envio cloud pendente de configuração ou conexão."
+        : "Aprendizado salvo localmente e enfileirado para envio cloud. Confirmação do banco ainda pendente.";
     resultado.textContent = mensagem + (resumoAprendizado.duplicate
-      ? " Esta edição já estava registrada; suas confirmações foram preservadas."
-      : " Agora confirme, se quiser, as mudanças encontradas abaixo.");
-    definirStatus((reservadoComoBenchmark ? "Benchmark reservado localmente. " : "Comparação pronta. ") + resumoOperacao(dados) + ". Revise as mudanças encontradas ou siga para a próxima edição.");
+      ? " Esta edição já estava registrada; não será duplicada."
+      : "") + " " + estadoCloud;
+    definirStatus("Comparação concluída. " + estadoCloud + " " + resumoOperacao(dados));
+    if (cloud.queued && cloud.status?.enabled && cloud.status?.configured) {
+      setTimeout(async () => {
+        try {
+          const confirmacao = await backendFetch(CLOUD_STATUS_URL);
+          if (!confirmacao.ok) throw new Error("HTTP " + confirmacao.status);
+          const estado = await confirmacao.json();
+          if (resultado.dataset.learningId !== String(resumoAprendizado.feedback_id || "")) return;
+          resultado.textContent += estado.pending === 0
+            ? " Envio confirmado pelo serviço cloud."
+            : " Ainda há registros pendentes na outbox local; o envio pode ser tentado novamente com segurança.";
+        } catch (erro) {
+          if (resultado.dataset.learningId !== String(resumoAprendizado.feedback_id || "")) return;
+          resultado.textContent += " Não foi possível confirmar o envio cloud; o registro permanece na outbox local.";
+        }
+      }, 4000);
+    }
     mostrarResumoOperacao("Aprendizado concluído", "A comparação entre as duas sequências foi salva.", dados);
   } catch (erro) {
     definirStatus("Erro ao registrar feedback: " + (erro.message || String(erro)));
@@ -1057,14 +1803,18 @@ async function abrirFeedback() {
   indiceExemplo = 0;
   document.getElementById("evaluationResult").textContent = "";
   document.getElementById("learningReview").hidden = false;
+  document.getElementById("learningReview").style.display = "block";
   document.getElementById("feedbackWorkspace").hidden = false;
+  document.getElementById("feedbackWorkspace").style.display = "block";
   mostrarExemplo();
 }
 
 async function alternarRevisaoAprendizado() {
   const area = document.getElementById("learningReview");
-  area.hidden = !area.hidden;
-  if (!area.hidden) await carregarBanco();
+  const abrir = area.style.display === "none";
+  area.hidden = !abrir;
+  area.style.display = abrir ? "block" : "none";
+  if (abrir) await carregarBanco();
 }
 
 function mostrarExemplo() {
@@ -1321,8 +2071,44 @@ async function adicionarMarcadoresDeAuditoria(projeto, sequencia, premiere, find
  * @returns {void}
  */
 function iniciarPainel() {
+  console.info("[Decupagem] Host/UXP:", uxp.host?.version || "indisponível", uxp.versions?.uxp || "indisponível");
+  substituirBotoesNativos();
   configurarAbas();
+  const alternarOpcoesAvancadas = document.getElementById("btnLearningAdvanced");
+  const painelOpcoesAvancadas = document.getElementById("learningAdvanced");
+  if (alternarOpcoesAvancadas && painelOpcoesAvancadas) alternarOpcoesAvancadas.onclick = () => {
+    const expandido = !painelOpcoesAvancadas.classList.contains("expandida");
+    painelOpcoesAvancadas.classList.toggle("expandida", expandido);
+    alternarOpcoesAvancadas.setAttribute("aria-expanded", String(expandido));
+  };
+  const fila = document.getElementById("centralTarefas");
+  const colunas = document.getElementById("workspaceColumns");
+  const alternarFila = document.getElementById("btnAlternarFila");
+  const historico = document.getElementById("historyJobs");
+  const alternarHistorico = document.getElementById("btnAlternarHistorico");
+  if (fila && colunas && alternarFila) {
+    const definirFilaRecolhida = (recolhida) => {
+      fila.classList.toggle("recolhida", recolhida);
+      colunas.classList.toggle("fila-expandida", !recolhida);
+      const painel = colunas.querySelector(".painel");
+      if (painel) painel.classList.toggle("fila-recolhida", recolhida);
+      alternarFila.textContent = recolhida ? "‹" : "›";
+      alternarFila.title = recolhida ? "Expandir fila" : "Recolher fila";
+      alternarFila.setAttribute("aria-label", alternarFila.title);
+      alternarFila.setAttribute("aria-expanded", String(!recolhida));
+    };
+    alternarFila.onclick = () => definirFilaRecolhida(!fila.classList.contains("recolhida"));
+    definirFilaRecolhida(typeof window !== "undefined" && window.innerWidth <= 700);
+  }
+  if (historico && alternarHistorico) alternarHistorico.onclick = () => {
+    const expandido = !historico.classList.contains("expandida");
+    historico.classList.toggle("expandida", expandido);
+    alternarHistorico.setAttribute("aria-expanded", String(expandido));
+    historico.setAttribute("aria-hidden", String(!expandido));
+    alternarHistorico.textContent = alternarHistorico.textContent.replace(/[▸▾]$/, expandido ? "▾" : "▸");
+  };
   document.getElementById("projectType").onchange = atualizarOpcoesVideocast;
+  restaurarConfiguracaoDecupagem();
   atualizarOpcoesVideocast();
   const tipoAprendizado = document.getElementById("learningProjectType");
   if (tipoAprendizado) tipoAprendizado.onchange = atualizarContextoAprendizado;
@@ -1367,6 +2153,13 @@ function iniciarPainel() {
   if (botaoMotion) botaoMotion.onclick = () => gerarBriefingMotion().catch((erro) => {
     definirStatus("Briefing para Motion: " + (erro.message || String(erro)));
   });
+  const motionEnhanced = document.getElementById("motionEnhanced");
+  const legacyMediaFields = document.getElementById("motionLegacyMediaFields");
+  if (motionEnhanced && legacyMediaFields) {
+    const syncMotionMode = () => { legacyMediaFields.hidden = motionEnhanced.checked; };
+    motionEnhanced.onchange = syncMotionMode;
+    syncMotionMode();
+  }
   const botaoAbertura = document.getElementById("btnAbertura");
   if (botaoAbertura) botaoAbertura.onclick = () => criarAberturaVideocast();
   const botaoAprender = document.getElementById("btnAprender");
@@ -1375,6 +2168,11 @@ function iniciarPainel() {
   }
   const botaoAuditar = document.getElementById("btnAuditar");
   if (botaoAuditar) botaoAuditar.onclick = () => auditarSequenciaFinal();
+  const botaoAudio = document.getElementById("btnAudioLeveling");
+  if (botaoAudio) botaoAudio.onclick = () => nivelarAudioSelecionado().catch((erro) => {
+    document.getElementById("audioLevelingResult").textContent = "Falha: " + (erro.message || String(erro));
+    definirStatus("Nivelamento de áudio: " + (erro.message || String(erro)));
+  });
   const botaoLetteringTopo = document.getElementById("btnLetteringTopo");
   if (botaoLetteringTopo && botaoLettering) {
     botaoLetteringTopo.onclick = botaoLettering.onclick;
@@ -1389,10 +2187,6 @@ function iniciarPainel() {
   }
   const botaoCancelarTarefa = document.getElementById("btnCancelarTarefa");
   if (botaoCancelarTarefa) botaoCancelarTarefa.onclick = cancelarTarefaAtual;
-  const botaoCancelarCarregamento = document.getElementById("btnCancelarCarregamento");
-  if (botaoCancelarCarregamento) botaoCancelarCarregamento.onclick = cancelarTarefaAtual;
-  const botaoMinimizarCarregamento = document.getElementById("btnMinimizarCarregamento");
-  if (botaoMinimizarCarregamento) botaoMinimizarCarregamento.onclick = alternarCarregamentoMinimizado;
   atualizarBotaoCancelar();
   const botaoFecharResumo = document.getElementById("btnFecharResumo");
   if (botaoFecharResumo) botaoFecharResumo.onclick = fecharResumoOperacao;

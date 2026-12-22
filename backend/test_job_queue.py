@@ -42,6 +42,19 @@ def test_posicao_reflete_as_tarefas_mais_prioritarias(tmp_path) -> None:
     assert queue.get(lettering["id"])["queue_position"] == 3
 
 
+def test_historico_filtrado_por_funcionalidade_preserva_registros_antigos(tmp_path) -> None:
+    queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    antigos = [queue.enqueue("lettering", {}, priority=20) for _ in range(3)]
+    queue.enqueue("process", {}, priority=0)
+    with queue._connect() as connection:
+        connection.execute("UPDATE jobs SET status = 'succeeded', finished_at = created_at")
+    geral = queue.list(limit=2)
+    assert len(geral) == 2
+    letterings = queue.list(task="lettering", limit=10)
+    assert {job["id"] for job in letterings} == {job["id"] for job in antigos}
+    assert all(job["status"] == "succeeded" for job in letterings)
+
+
 def test_interrompida_nao_volta_a_fila_sem_confirmacao(tmp_path) -> None:
     database = tmp_path / "jobs.sqlite3"
     queue = PriorityJobQueue(database)
@@ -54,6 +67,23 @@ def test_interrompida_nao_volta_a_fila_sem_confirmacao(tmp_path) -> None:
     assert interrupted["status"] == "interrupted"
     assert "Escolha repetir" in interrupted["error"]["detail"]
     assert restarted.retry(job["id"])["status"] == "queued"
+
+
+def test_briefing_bloqueado_pode_ser_repetido_sem_tratar_se_foi_concluido(tmp_path):
+    queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    job = queue.enqueue("motion", {}, priority=0)
+    queue._finish(job["id"], result={"status": "blocked", "summary": "Falta uma declaração temporal."})
+    blocked = queue.get(job["id"])
+    assert blocked["status"] == "succeeded"  # A execução técnica terminou; o resultado editorial foi bloqueado.
+    assert blocked["result"]["status"] == "blocked"
+    assert queue.retry(job["id"])["status"] == "queued"
+
+
+def test_briefing_concluido_nao_e_reenfileirado_como_bloqueado(tmp_path):
+    queue = PriorityJobQueue(tmp_path / "jobs.sqlite3")
+    job = queue.enqueue("motion", {}, priority=0)
+    queue._finish(job["id"], result={"status": "completed", "summary": "Concluído."})
+    assert queue.retry(job["id"]) is None
 
 
 def test_cancelar_so_remove_tarefa_aguardando(tmp_path) -> None:

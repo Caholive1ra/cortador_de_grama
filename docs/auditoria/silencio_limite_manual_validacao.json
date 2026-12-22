@@ -1,0 +1,283 @@
+{
+  "version": "manual-dbfs-v2",
+  "mode": "disabled_only_original_coordinates",
+  "config": {
+    "silence_min_ms": 600,
+    "desired_pause_ms": 300,
+    "protect_before_ms": 120,
+    "protect_after_ms": 180,
+    "preset": "equilibrada",
+    "silence_threshold_dbfs": -36.0
+  },
+  "audio_sources": [
+    {
+      "path": "C:\\Users\\CAROLI~1.FEI\\AppData\\Local\\Temp\\tmpahjcvd8f\\synthetic.wav",
+      "name": "synthetic.wav",
+      "stream": "0:a:0",
+      "channels": 1,
+      "sample_rate": 16000,
+      "offset_seconds": 0.0,
+      "analysis_gain_db": 0,
+      "normalization": false,
+      "channel_policy": "maximum_RMS_no_downmix",
+      "filters": "timestamp alignment; resample 16000 Hz; PCM16",
+      "vad": "disabled_for_fixture",
+      "requested_offset_seconds": 0.0
+    }
+  ],
+  "intervals": [
+    {
+      "source_index": 0,
+      "source_start": 0.0,
+      "source_end": 1.0,
+      "sequence_start": 0.0,
+      "sequence_end": 1.0,
+      "original_seconds": 1.0,
+      "max_window_rms_dbfs": -25.002637105698092,
+      "peak_dbfs": -21.992844146483495,
+      "digital_silence": false,
+      "metric": "maximum channel RMS",
+      "window_ms": 20,
+      "threshold_dbfs": -36.0,
+      "acoustic_class": "above_manual_threshold",
+      "planned_disabled": [],
+      "xml_disabled": [],
+      "actually_removed": null,
+      "voice_evidence": [
+        "transcript"
+      ],
+      "preservation_reasons": [
+        "above_manual_threshold",
+        "transcript_protection",
+        "protected_other_channel_or_source"
+      ],
+      "decisions": [],
+      "residual_candidates": []
+    },
+    {
+      "source_index": 0,
+      "source_start": 1.0,
+      "source_end": 6.0,
+      "sequence_start": 1.0,
+      "sequence_end": 6.0,
+      "original_seconds": 5.0,
+      "max_window_rms_dbfs": -45.024427626714385,
+      "peak_dbfs": -42.009531739778005,
+      "digital_silence": false,
+      "metric": "maximum channel RMS",
+      "window_ms": 20,
+      "threshold_dbfs": -36.0,
+      "acoustic_class": "candidate",
+      "planned_disabled": [
+        [
+          1.2,
+          5.866666666666666
+        ]
+      ],
+      "xml_disabled": [
+        [
+          1.2,
+          5.866666666666666
+        ]
+      ],
+      "actually_removed": null,
+      "voice_evidence": [],
+      "preservation_reasons": [],
+      "decisions": [
+        {
+          "sequence_start": 1.0,
+          "sequence_end": 6.0,
+          "reason": "silence_disabled",
+          "margins_before_ms": 120.0,
+          "margins_after_ms": 180.0,
+          "preserved_pause_ms": 300,
+          "planned_disabled": [
+            1.2,
+            5.866666666666666
+          ]
+        }
+      ],
+      "residual_candidates": []
+    },
+    {
+      "source_index": 0,
+      "source_start": 6.0,
+      "source_end": 6.04,
+      "sequence_start": 6.0,
+      "sequence_end": 6.04,
+      "original_seconds": 0.040000000000000036,
+      "max_window_rms_dbfs": -10.000403825723577,
+      "peak_dbfs": -6.989874955134624,
+      "digital_silence": false,
+      "metric": "maximum channel RMS",
+      "window_ms": 20,
+      "threshold_dbfs": -36.0,
+      "acoustic_class": "above_manual_threshold",
+      "planned_disabled": [],
+      "xml_disabled": [],
+      "actually_removed": null,
+      "voice_evidence": [],
+      "preservation_reasons": [
+        "above_manual_threshold",
+        "protected_other_channel_or_source"
+      ],
+      "decisions": [],
+      "residual_candidates": []
+    },
+    {
+      "source_index": 0,
+      "source_start": 6.04,
+      "source_end": 8.04,
+      "sequence_start": 6.04,
+      "sequence_end": 8.04,
+      "original_seconds": 1.9999999999999991,
+      "max_window_rms_dbfs": -37.01187825541379,
+      "peak_dbfs": -33.997443732709016,
+      "digital_silence": false,
+      "metric": "maximum channel RMS",
+      "window_ms": 20,
+      "threshold_dbfs": -36.0,
+      "acoustic_class": "candidate",
+      "planned_disabled": [
+        [
+          6.233333333333333,
+          7.9
+        ]
+      ],
+      "xml_disabled": [
+        [
+          6.233333333333333,
+          7.9
+        ]
+      ],
+      "actually_removed": null,
+      "voice_evidence": [],
+      "preservation_reasons": [],
+      "decisions": [
+        {
+          "sequence_start": 6.04,
+          "sequence_end": 8.04,
+          "reason": "silence_disabled",
+          "margins_before_ms": 120.0,
+          "margins_after_ms": 180.0,
+          "preserved_pause_ms": 300,
+          "planned_disabled": [
+            6.233333333333333,
+            7.9
+          ]
+        }
+      ],
+      "residual_candidates": []
+    },
+    {
+      "source_index": 0,
+      "source_start": 8.04,
+      "source_end": 9.04,
+      "sequence_start": 8.04,
+      "sequence_end": 9.04,
+      "original_seconds": 1.0,
+      "max_window_rms_dbfs": -35.00521494376131,
+      "peak_dbfs": -31.990454465252043,
+      "digital_silence": false,
+      "metric": "maximum channel RMS",
+      "window_ms": 20,
+      "threshold_dbfs": -36.0,
+      "acoustic_class": "above_manual_threshold",
+      "planned_disabled": [],
+      "xml_disabled": [],
+      "actually_removed": null,
+      "voice_evidence": [
+        "transcript"
+      ],
+      "preservation_reasons": [
+        "above_manual_threshold",
+        "transcript_protection",
+        "protected_other_channel_or_source"
+      ],
+      "decisions": [],
+      "residual_candidates": []
+    }
+  ],
+  "decisions": [
+    {
+      "sequence_start": 1.0,
+      "sequence_end": 6.0,
+      "reason": "silence_disabled",
+      "margins_before_ms": 120.0,
+      "margins_after_ms": 180.0,
+      "preserved_pause_ms": 300,
+      "planned_disabled": [
+        1.2,
+        5.866666666666666
+      ]
+    },
+    {
+      "sequence_start": 6.04,
+      "sequence_end": 8.04,
+      "reason": "silence_disabled",
+      "margins_before_ms": 120.0,
+      "margins_after_ms": 180.0,
+      "preserved_pause_ms": 300,
+      "planned_disabled": [
+        6.233333333333333,
+        7.9
+      ]
+    }
+  ],
+  "planned_disabled": [
+    [
+      1.2,
+      5.866666666666666
+    ],
+    [
+      6.233333333333333,
+      7.9
+    ]
+  ],
+  "actual_removals_verified": false,
+  "audit_basis": "XML disabled state; final rendered audio unavailable",
+  "missing_master_coverage": [],
+  "other_editorial_disabled": [],
+  "xml_disabled": [
+    [
+      1.2,
+      5.866666666666666
+    ],
+    [
+      6.233333333333333,
+      7.9
+    ]
+  ],
+  "planned_not_disabled_in_xml": [],
+  "unexpected_xml_disabled": [],
+  "accidental_gaps": [],
+  "xml_verified": true,
+  "validation": "Synthetic fixture only; Premiere not tested; temporary WAV no longer available",
+  "efficiency": {
+    "audit_basis": "xml_disabled_only; final_render_unavailable",
+    "original_seconds": 9.04,
+    "estimated_final_seconds": 9.04,
+    "estimated_if_all_approved_seconds": 2.707,
+    "removed_seconds": 0,
+    "silences_removed": 0,
+    "pauses_reduced": 0,
+    "reduction_percent": 0,
+    "planned_disabled_seconds": 6.333,
+    "planned_silence_intervals": 2,
+    "silences_identified": 2,
+    "residual_silences": 0,
+    "preservation_reasons": {},
+    "preserved_intervals": 0,
+    "residual_intervals_in_result_sequence": [],
+    "plan_xml_divergence_seconds": 0,
+    "planned_source_to_sequence_mapping": "identity (disabled only)",
+    "configuration": {
+      "silence_min_ms": 600,
+      "desired_pause_ms": 300,
+      "protect_before_ms": 120,
+      "protect_after_ms": 180,
+      "preset": "equilibrada",
+      "silence_threshold_dbfs": -36.0
+    }
+  }
+}

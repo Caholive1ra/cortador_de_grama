@@ -3,6 +3,7 @@
 import logging
 import os
 import traceback
+from fractions import Fraction
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 
@@ -15,9 +16,17 @@ CABECALHO_XMEML = (
 )
 
 
+def frame_rate_fraction(fps):
+    nominal = round(float(fps))
+    if abs(float(fps) - nominal * 1000 / 1001) < .02:
+        return Fraction(nominal * 1000, 1001)
+    return Fraction(str(fps)).limit_denominator(100_000)
+
+
 def seconds_to_frames(seconds: float, fps: float = 30.0) -> int:
     """Converte segundos em frames usando o frame rate real da fonte."""
-    return int(round(seconds * fps))
+    ticks = Fraction(str(seconds)) * frame_rate_fraction(fps)
+    return (ticks.numerator * 2 + ticks.denominator) // (2 * ticks.denominator)
 
 
 def gerar_fcp_xml(
@@ -62,7 +71,6 @@ def gerar_fcp_xml(
         # No XML, unimos trechos adjacentes iguais para evitar emendas visuais
         # que nao representam um corte ou uma troca de camera no Premiere.
         segmentos_xml, cameras_xml = _compactar_segmentos(segmentos, camera_por_segmento)
-
         for indice_segmento, segmento in enumerate(segmentos_xml):
             frame_start = seconds_to_frames(float(segmento["start"]), fps)
             frame_end = seconds_to_frames(float(segmento["end"]), fps)

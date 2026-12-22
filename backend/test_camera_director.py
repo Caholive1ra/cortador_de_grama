@@ -53,9 +53,19 @@ def test_comentario_curto_entre_falas_da_mesma_pessoa_vai_para_geral():
         {"start": 5, "end": 6.2, "enabled": True, "text": "Concordo."},
         {"start": 6.2, "end": 12, "enabled": True, "text": "E ela continua válida no próximo cenário."},
     ]
-    assert _estabilizar_planos(segmentos, ["P1", "P2", "P1"], "Geral") == [
-        "P1", "Geral", "P1",
+    planos = _estabilizar_planos(segmentos, ["P1", "P2", "P1"], "Geral")
+    from camera_director import _bloquear_trocas_curtas
+    assert _bloquear_trocas_curtas(segmentos, planos) == ["P1", "P1", "P1"]
+
+
+def test_troca_de_camera_menor_que_2_virgula_5_segundos_e_bloqueada():
+    from camera_director import _bloquear_trocas_curtas
+    segmentos = [
+        {"start": 0, "end": 5, "enabled": True},
+        {"start": 5, "end": 7.4, "enabled": True},
+        {"start": 7.4, "end": 12, "enabled": True},
     ]
+    assert _bloquear_trocas_curtas(segmentos, ["P1", "P2", "P1"]) == ["P1", "P1", "P1"]
 
 
 def test_troca_sustentada_espera_fim_de_frase_ou_respiro():

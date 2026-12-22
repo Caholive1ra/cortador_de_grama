@@ -149,10 +149,10 @@ def test_logica_mantem_conteudo_quando_modelo_nao_marca(
     ])
 
     assert resultado[0]["enabled"] is True
-    descartes = [item for item in resultado if item["reason"] == "devaneio"]
-    assert len(descartes) == 1
-    assert descartes[0]["enabled"] is False
-    assert any(item["reason"] == "margem_seguranca_inicio" for item in resultado)
+    bloqueados = [item for item in resultado if item["reason"] == "corte_curto_bloqueado"]
+    assert len(bloqueados) == 1
+    assert bloqueados[0]["enabled"] is True
+    assert bloqueados[0]["review"] is True
 
 
 # ==========================================================
@@ -627,17 +627,17 @@ def test_identifica_indisponibilidade_temporaria_do_gemini() -> None:
     assert not _gemini_esta_sobrecarregado(RuntimeError("429 RESOURCE_EXHAUSTED"))
 
 
-def test_preserva_cadeia_configurada_de_modelos_gemini_sem_repeticao(monkeypatch) -> None:
-    from editorial_ai import _modelos_gemini
+def test_separa_cadeias_gemini_por_tarefa_com_no_maximo_tres_modelos(monkeypatch) -> None:
+    from editorial_ai import _modelos_gemini, _modelos_gemini_abertura, _modelos_gemini_audio
 
-    monkeypatch.setattr("editorial_ai.GEMINI_MODEL", "gemini-3.5-flash")
-    monkeypatch.setattr(
-        "editorial_ai.GEMINI_FALLBACK_MODELS",
-        ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash"),
-    )
+    monkeypatch.setattr("editorial_ai.GEMINI_TEXT_MODELS", ("texto-1", "texto-2", "texto-3"))
+    monkeypatch.setattr("editorial_ai.GEMINI_AUDIO_MODELS", ("audio-1", "audio-2", "audio-3"))
+    monkeypatch.setattr("editorial_ai.GEMINI_OPENING_MODELS", ("abertura-1", "abertura-2", "abertura-3"))
     assert _modelos_gemini() == (
-        "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash",
+        "texto-1", "texto-2", "texto-3",
     )
+    assert _modelos_gemini_audio() == ("audio-1", "audio-2", "audio-3")
+    assert _modelos_gemini_abertura() == ("abertura-1", "abertura-2", "abertura-3")
 
 
 def test_gemini_textual_tenta_proximo_modelo_em_erro_de_modelo(monkeypatch) -> None:
@@ -753,12 +753,12 @@ def test_nvidia_fallback_completo_usa_contrato_editorial_unificado(monkeypatch) 
     assert obter_diagnostico_editorial()["mode"] == "nvidia_text"
 
 
-def test_nvidia_usa_parametros_do_modelo_e_endpoint_nvidia(monkeypatch) -> None:
+def test_nemotron_nvidia_usa_json_sem_raciocinio_e_endpoint_nvidia(monkeypatch) -> None:
     from editorial_ai import _nvidia_request
 
     monkeypatch.setattr("editorial_ai.NVIDIA_API_KEY", "chave-de-teste")
-    monkeypatch.setattr("editorial_ai.NVIDIA_MODEL", "mistralai/mistral-large-4-1t-a52b")
-    monkeypatch.setattr("editorial_ai.NVIDIA_MODELS", ("mistralai/mistral-large-4-1t-a52b",), raising=False)
+    monkeypatch.setattr("editorial_ai.NVIDIA_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
+    monkeypatch.setattr("editorial_ai.NVIDIA_MODELS", ("nvidia/nemotron-3.5-lightning-30b-a3b",), raising=False)
     chamadas = []
     def responder(method, url, payload, headers, timeout):
         chamadas.append((method, url, payload, headers, timeout))
@@ -767,10 +767,11 @@ def test_nvidia_usa_parametros_do_modelo_e_endpoint_nvidia(monkeypatch) -> None:
     assert _nvidia_request("teste") == '{"discard": []}'
     assert chamadas[0][1] == "https://integrate.api.nvidia.com/v1/chat/completions"
     assert chamadas[0][2]["stream"] is False
-    assert chamadas[0][2]["model"] == "mistralai/mistral-large-4-1t-a52b"
+    assert chamadas[0][2]["model"] == "nvidia/nemotron-3.5-lightning-30b-a3b"
     assert chamadas[0][2]["max_tokens"] == 16384
     assert chamadas[0][2]["temperature"] == 0
     assert chamadas[0][2]["response_format"] == {"type": "json_object"}
+    assert chamadas[0][2]["chat_template_kwargs"] == {"enable_thinking": False}
     assert chamadas[0][3]["Authorization"] == "Bearer chave-de-teste"
 
 
@@ -797,7 +798,7 @@ def test_limite_global_interrompe_cadeia_nvidia_sem_tentar_outros_modelos(monkey
     from editorial_ai import NvidiaReviewError, _nvidia_request, limitar_chamadas_remotas
 
     monkeypatch.setattr("editorial_ai.NVIDIA_API_KEY", "chave-de-teste")
-    monkeypatch.setattr("editorial_ai.NVIDIA_MODELS", ("mistralai/mistral-large-4-1t-a52b", "z-ai/glm-5.3-flash"))
+    monkeypatch.setattr("editorial_ai.NVIDIA_MODELS", ("z-ai/glm-5.3-flash", "nvidia/nemotron-3.5-lightning-30b-a3b"))
     chamadas = []
     monkeypatch.setattr("editorial_ai._request_url", lambda *args, **kwargs: chamadas.append(args) or {})
 
@@ -860,7 +861,7 @@ def test_gemma_envia_thinking_level_documentado(monkeypatch) -> None:
     assert chamada["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "high"}
 
 
-def test_abertura_gemma_nao_tenta_cascata_ou_retry(monkeypatch) -> None:
+def test_abertura_tenta_somente_os_tres_modelos_reservados(monkeypatch) -> None:
     import editorial_ai as ai
 
     monkeypatch.setattr(ai, "GEMINI_API_KEY", "teste")
@@ -872,10 +873,12 @@ def test_abertura_gemma_nao_tenta_cascata_ou_retry(monkeypatch) -> None:
 
     monkeypatch.setattr(ai, "_request_url", indisponivel)
 
-    with pytest.raises(ai.GemmaReviewError, match="TimeoutError"):
+    monkeypatch.setattr(ai, "GEMINI_OPENING_MODELS", ("abertura-1", "abertura-2", "abertura-3"))
+    monkeypatch.setattr(ai.time, "sleep", lambda _segundos: None)
+    with pytest.raises(ai.GeminiReviewError, match="TimeoutError"):
         ai.solicitar_json_abertura_rapida("selecionar abertura")
 
-    assert chamadas == [ai.GEMMA_TIMEOUT_ABERTURA_SEGUNDOS]
+    assert len(chamadas) == 6
 
 
 def test_json_invalido_do_gemini_e_rejeitado_com_seguranca(monkeypatch):

@@ -331,4 +331,5 @@ def test_offsets_lacunas_limites_e_declaracao_tardia(tmp_path) -> None:
             assert 0 <= start < end <= 90
             assert end - start == out - entry
     audio = root.findall("./sequence/media/audio/track/clipitem")
-    assert [(clip.findtext("in"), clip.findtext("out")) for clip in audio] == [("0", "30"), ("30", "90")]
+    assert [(clip.findtext("start"), clip.findtext("end"), clip.findtext("in"), clip.findtext("out"))
+            for clip in audio] == [("0", "30", "0", "30"), ("30", "90", "30", "90")]

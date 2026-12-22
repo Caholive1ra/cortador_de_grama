@@ -151,7 +151,7 @@ def test_audio_503_nao_reenvia_arquivo_e_remove_no_final(monkeypatch):
     uploads, deletes, chamadas = [], [], []
     arquivo = SimpleNamespace(name="files/teste")
     monkeypatch.setattr(ai, "GEMINI_API_KEY", "teste")
-    monkeypatch.setattr(ai, "_modelos_gemini", lambda: ("modelo",))
+    monkeypatch.setattr(ai, "_modelos_gemini_audio", lambda: ("modelo",))
     monkeypatch.setattr(ai.time, "sleep", lambda _: None)
     ai.MODELOS_EM_COOLDOWN_ATE.clear()
 

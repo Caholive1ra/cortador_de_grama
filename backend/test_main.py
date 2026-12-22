@@ -5,11 +5,33 @@ from contextlib import contextmanager, nullcontext
 
 import pytest
 
-from main import app
+from main import app, MotionBriefingRequest
 from audio_sync import SyncError, SyncResult
 from transcriber import ModelUnavailableError
 
 client = TestClient(app)
+
+
+def test_motion_request_accepts_missing_optional_slide_material():
+    request = MotionBriefingRequest(
+        revised_xml_path="final.xml", transcript_path="transcript.json",
+        screen_media_hint="screen",
+    )
+    assert request.slides_path is None
+
+
+def test_list_jobs_filtra_tipo_e_limite_sem_alterar_rota(monkeypatch) -> None:
+    capturado = {}
+
+    def listar(*, active_only=False, task=None, limit=50):
+        capturado.update(active_only=active_only, task=task, limit=limit)
+        return [{"id": "m1", "task": task, "status": "succeeded"}]
+
+    monkeypatch.setattr("main.JOB_QUEUE.list", listar)
+    resposta = client.get("/jobs?task=motion&limit=500")
+    assert resposta.status_code == 200
+    assert resposta.json()["jobs"][0]["task"] == "motion"
+    assert capturado == {"active_only": False, "task": "motion", "limit": 500}
 
 
 @pytest.fixture(autouse=True)
@@ -42,6 +64,9 @@ def test_validacao_duracao_camera(monkeypatch, duracao_camera, status):
     assert resposta.json()["synchronization"][0]["offset_seconds"] == 2.0
     assert resposta.json()["performance_seconds"]["total"] >= 0
     assert "transcription" in resposta.json()["performance_seconds"]
+    assert resposta.json()["performance_durations"]["total"] >= 0
+    assert resposta.json()["operation_summary"]["performance"]["transcription_cache_hit"] is False
+    assert resposta.json()["operation_summary"]["performance"]["queue_wait_seconds"] is None
 
 
 def test_diagnostico_nvidia_distingue_autenticacao_de_limite(monkeypatch) -> None:
@@ -275,6 +300,27 @@ def test_modo_auto_prioriza_audio_em_aula_de_ate_uma_hora(monkeypatch) -> None:
     assert resposta.status_code == 200
     assert recebido["modo_economico"] is False
     assert resposta.json()["editorial_mode_used"] == "full"
+
+
+def test_videocast_repassa_direcao_editorial_para_classificacao(monkeypatch) -> None:
+    monkeypatch.setattr("main.obter_metadados", lambda _path: {
+        "path": "pgm.mp4", "duration": 60, "fps": 30,
+        "width": 1920, "height": 1080, "video_start": 0,
+    })
+    monkeypatch.setattr("main.extrair_audio_temporario", lambda *args: nullcontext("audio.wav"))
+    monkeypatch.setattr("main.transcrever_audio", lambda _path: [])
+    recebido = {}
+    monkeypatch.setattr("main.classificar_segmentos", lambda _segmentos, **kwargs: recebido.update(kwargs) or [])
+    monkeypatch.setattr("main.gerar_fcp_xml", lambda *args, **kwargs: "resultado.xml")
+
+    resposta = client.post("/process", json={
+        "pgm_path": "pgm.mp4", "project_type": "videocast", "editorial_review": True,
+        "editorial_notes": "Usar ultima opcao de final\n21'35 cortar a parte adicional.",
+    })
+
+    assert resposta.status_code == 200
+    assert recebido["project_type"] == "videocast"
+    assert "21'35" in recebido["editorial_notes"]
 
 
 @pytest.mark.parametrize("duracao", [60.0, 419.9, 420.0])

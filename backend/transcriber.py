@@ -5,6 +5,7 @@ import os
 import ssl
 import sys
 import traceback
+from time import perf_counter
 from pathlib import Path
 
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
@@ -100,6 +101,7 @@ def _carregar_modelo() -> WhisperModel:
     """Carrega o Whisper uma vez, priorizando GPU e caindo para CPU com segurança."""
     global _model, _model_runtime
     if _model is None:
+        inicio_carregamento = perf_counter()
         logger.info("Iniciando carregamento do WhisperModel (%s, device=%s).", WHISPER_MODEL, WHISPER_DEVICE)
         try:
             _configurar_certificados_windows()
@@ -122,7 +124,9 @@ def _carregar_modelo() -> WhisperModel:
                 "baixa-lo com os certificados atuais. Verifique a conexao corporativa e "
                 "tente novamente."
             ) from exc
-        logger.info("WhisperModel carregado em %s/%s.", *(_model_runtime or ("desconhecido", "desconhecido")))
+        logger.info("WhisperModel carregado em %s/%s | load_seconds=%.3f.",
+                    *(_model_runtime or ("desconhecido", "desconhecido")),
+                    perf_counter() - inicio_carregamento)
     return _model
 
 
@@ -182,6 +186,7 @@ def transcrever_audio(file_path: str) -> list[dict]:
         Lista de dicionários no formato ``{"start": float, "end": float, "text": str}``.
     """
     try:
+        inicio_transcricao = perf_counter()
         caminho = Path(file_path)
         if not caminho.is_file():
             raise FileNotFoundError(f"Arquivo de mídia não encontrado: {file_path}")
@@ -196,10 +201,11 @@ def transcrever_audio(file_path: str) -> list[dict]:
             if (_model_runtime or (None,))[0] != "cuda" or not _erro_de_biblioteca_cuda(erro):
                 raise
             segmentos = _transcrever_com_modelo(_usar_cpu_com_seguranca(erro), caminho)
+            runtime = "/".join(_model_runtime or ("desconhecido", "desconhecido"))
 
         logger.info(
-            "Transcrição finalizada. Segmentos gerados: %s",
-            len(segmentos),
+            "Transcrição finalizada | segmentos=%s | runtime=%s | transcription_seconds=%.3f",
+            len(segmentos), runtime, perf_counter() - inicio_transcricao,
         )
         return segmentos
     except FileNotFoundError:
